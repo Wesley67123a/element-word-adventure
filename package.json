@@ -1,0 +1,22 @@
+{
+  "name": "element-word-adventure",
+  "version": "1.0.0",
+  "description": "元素密碼門大冒險 — 3D 第一視角化學元素拼字解密闖關遊戲（Three.js PBR 升級畫質＋AI 童話貼圖＋隔空吸取）",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Wesley67123a/element-word-adventure.git"
+  },
+  "dependencies": {
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}

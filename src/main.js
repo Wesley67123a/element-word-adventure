@@ -1,0 +1,749 @@
+import './styles/main.css';
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+
+import { GameState } from './game/gameState.js';
+import { ELEMENTS, getElementInfo } from './game/elements.js';
+import { loadPbrTextures, createFairytaleEnvMap } from './three/textures.js';
+import { createFairytaleSkyDome } from './three/shaders.js';
+import { buildFairytaleWorld, WALK_BOUNDARY, GATE_POS } from './three/worldBuilder.js';
+import { buildGateAndClueArea } from './three/gateAndClues.js';
+import { ElementCardManager } from './three/elementCards.js';
+import { SoundEngine } from './audio/soundEngine.js';
+import { Confetti2DOverlay } from './ui/confetti2d.js';
+import { MiniRadar } from './ui/radar.js';
+
+// =========================================================================
+// 1. DOM REFERENCES & CORE ENGINES
+// =========================================================================
+const canvas = document.getElementById('game-canvas');
+const confettiCanvas = document.getElementById('confetti-canvas');
+const hudEl = document.getElementById('hud');
+const levelBadgeEl = document.getElementById('level-badge');
+const riddleTextEl = document.getElementById('riddle-text');
+const passwordPanelEl = document.getElementById('password-panel');
+const passwordSlotsEl = document.getElementById('password-slots');
+const collectedStripEl = document.getElementById('collected-strip');
+const hintBannerEl = document.getElementById('hint-banner');
+const reticleRingEl = document.getElementById('reticle-ring');
+const lockPromptEl = document.getElementById('lock-prompt');
+const lockSymbolEl = document.getElementById('lock-symbol');
+const btnEnterPortal = document.getElementById('btn-enter-portal');
+
+const scienceToastEl = document.getElementById('science-toast');
+const toastBadgeEl = document.getElementById('toast-badge');
+const toastNumEl = document.getElementById('toast-num');
+const toastSymEl = document.getElementById('toast-sym');
+const toastNameEl = document.getElementById('toast-name');
+const toastStatusEl = document.getElementById('toast-status');
+const toastFactEl = document.getElementById('toast-fact');
+
+const startOverlay = document.getElementById('start-overlay');
+const clearOverlay = document.getElementById('clear-overlay');
+const victoryOverlay = document.getElementById('victory-overlay');
+
+const clearTitleEl = document.getElementById('clear-title');
+const clearWordBannerEl = document.getElementById('clear-word-banner');
+const clearElementsListEl = document.getElementById('clear-elements-list');
+const clearCountdownEl = document.getElementById('clear-countdown');
+const victoryGridEl = document.getElementById('victory-elements-grid');
+
+const btnStart = document.getElementById('btn-start');
+const btnHint = document.getElementById('btn-hint');
+const btnUndo = document.getElementById('btn-undo');
+const btnReset = document.getElementById('btn-reset');
+const btnMute = document.getElementById('btn-mute');
+const btnQuality = document.getElementById('btn-quality');
+const qualityLabelEl = document.getElementById('quality-label');
+const btnNextLevel = document.getElementById('btn-next-level');
+const btnSpeakWord = document.getElementById('btn-speak-word');
+const btnReplay = document.getElementById('btn-replay');
+
+const joystickZone = document.getElementById('joystick-zone');
+const joystickKnob = document.getElementById('joystick-knob');
+
+const gameState = new GameState();
+const sound = new SoundEngine();
+const confetti2d = new Confetti2DOverlay(confettiCanvas);
+const radar = new MiniRadar(document.getElementById('radar-canvas'));
+
+// =========================================================================
+// 2. THREE.JS NEXT-GEN RENDERER, LIGHTING, PMREM & POST-PROCESSING
+// =========================================================================
+let ultraQuality = true;
+
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: 'high-performance',
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.5));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2('#d5f0ff', 0.0085);
+
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.15, 240);
+
+// Sunlit Three-Point Outdoor Lighting
+const hemiLight = new THREE.HemisphereLight('#bfe9ff', '#5f9e49', 0.85);
+scene.add(hemiLight);
+
+const sunDir = new THREE.Vector3(24, 34, 18);
+const sunLight = new THREE.DirectionalLight('#fff6dc', 2.15);
+sunLight.position.copy(sunDir);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 2048;
+sunLight.shadow.mapSize.height = 2048;
+sunLight.shadow.camera.near = 2;
+sunLight.shadow.camera.far = 115;
+const shadowBound = 38;
+sunLight.shadow.camera.left = -shadowBound;
+sunLight.shadow.camera.right = shadowBound;
+sunLight.shadow.camera.top = shadowBound;
+sunLight.shadow.camera.bottom = -shadowBound;
+sunLight.shadow.bias = -0.00035;
+sunLight.shadow.normalBias = 0.038;
+scene.add(sunLight);
+
+// Soft cool sky bounce fill light from opposite angle
+const fillLight = new THREE.DirectionalLight('#9ad8ff', 0.52);
+fillLight.position.set(-22, 16, -24);
+scene.add(fillLight);
+
+// PMREM Environment Map (1024x512 procedural sky/clouds/sun reflection)
+scene.environment = createFairytaleEnvMap(renderer);
+scene.environmentIntensity = 0.92;
+
+// Sky Dome Shader
+const skyDome = createFairytaleSkyDome(sunDir);
+scene.add(skyDome.mesh);
+
+// Selective Dreamy Bloom Post-Processing Pipeline
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.32, // subtle fairytale glow strength
+  0.52, // soft radius
+  0.88 // high threshold so daylight meadow stays razor crisp
+);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+
+// Load AI + Procedural PBR Textures & Build World
+const textures = loadPbrTextures(renderer);
+const world = buildFairytaleWorld(scene, textures);
+const gateArea = buildGateAndClueArea(scene, textures);
+const cardManager = new ElementCardManager(
+  scene,
+  Math.min(16, renderer.capabilities.getMaxAnisotropy()),
+  world.glowTex
+);
+
+// =========================================================================
+// 3. PLAYER FIRST-PERSON RIG & SMOOTH INPUT STATE
+// =========================================================================
+const PLAYER_EYE_HEIGHT = 1.72;
+const MOVE_SPEED = 9.2;
+const playerPos = new THREE.Vector3(0, PLAYER_EYE_HEIGHT, 16.5);
+let playerYaw = 0; // 0 = looking directly north (-Z) toward the Magic Gate
+let playerPitch = 0.02;
+let walkBobTime = 0;
+
+let gameStarted = false;
+let toastTimer = null;
+let countdownInterval = null;
+let aimedEntry = null;
+
+const keys = new Set();
+const joyState = { active: false, pointerId: null, dx: 0, dy: 0 };
+const lookState = {
+  active: false,
+  pointerId: null,
+  startX: 0,
+  startY: 0,
+  lastX: 0,
+  lastY: 0,
+  startTime: 0,
+  movedDist: 0,
+};
+
+const raycaster = new THREE.Raycaster();
+
+function resetPlayerPosition() {
+  playerPos.set(0, PLAYER_EYE_HEIGHT, 14.5);
+  playerYaw = 0;
+  playerPitch = 0.04;
+}
+
+// =========================================================================
+// 4. UI SYNCHRONIZATION & GAMEPLAY FLOW
+// =========================================================================
+function updatePasswordHud() {
+  const slots = gameState.getDisplaySlots();
+  const level = gameState.currentLevel;
+
+  levelBadgeEl.textContent = `第 ${level.id} / ${gameState.totalLevels} 關`;
+  riddleTextEl.textContent = `${level.riddle}（${level.targetWord.length} 字母）`;
+
+  passwordPanelEl.classList.toggle('unlocked', gameState.gateUnlocked);
+  passwordSlotsEl.innerHTML = slots
+    .map((slot) => {
+      const classes = ['slot-tile'];
+      if (slot.filled) classes.push('filled');
+      if (slot.correct) classes.push('correct');
+      if (slot.wrong) classes.push('wrong');
+      return `<div class="${classes.join(' ')}">${slot.char}</div>`;
+    })
+    .join('');
+
+  if (gameState.collected.length === 0) {
+    collectedStripEl.innerHTML = '<span class="collected-pill">尚未收集元素</span>';
+  } else {
+    collectedStripEl.innerHTML = gameState.collected
+      .map((item) => {
+        const info = getElementInfo(item.symbol);
+        return `<span class="collected-pill" style="border-color:${info?.accent || '#fff'}">${item.symbol} ${info?.zhName || ''}</span>`;
+      })
+      .join('');
+  }
+
+  btnEnterPortal.classList.toggle('hidden', !gameState.gateUnlocked || gameState.levelCleared);
+  gateArea.updateMarquee(slots, level.id, gameState.gateUnlocked);
+}
+
+function showScienceToast(elementInfo, status) {
+  if (!elementInfo) return;
+  toastBadgeEl.style.background = `linear-gradient(145deg, ${elementInfo.color}, ${elementInfo.bgDark})`;
+  toastNumEl.textContent = String(elementInfo.number);
+  toastSymEl.textContent = elementInfo.symbol;
+  toastNameEl.textContent = `${elementInfo.zhName}（${elementInfo.enName}）`;
+  toastFactEl.textContent = elementInfo.fact;
+
+  scienceToastEl.classList.remove('hidden', 'ok', 'warn');
+  if (status === 'solved') {
+    scienceToastEl.classList.add('ok');
+    toastStatusEl.textContent = '🎉 密碼解開！大門開啟！';
+  } else if (status === 'progress') {
+    scienceToastEl.classList.add('ok');
+    toastStatusEl.textContent = '✅ 密碼正確前進中！';
+  } else {
+    scienceToastEl.classList.add('warn');
+    toastStatusEl.textContent = '💡 這個順序不對喔，可按 ↩ 退回';
+  }
+
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    scienceToastEl.classList.add('hidden');
+  }, 6800);
+}
+
+function showHintMessage(text, highlightSymbol) {
+  hintBannerEl.textContent = text;
+  hintBannerEl.classList.remove('hidden');
+  cardManager.setHintedSymbol(highlightSymbol);
+}
+
+function hideHintMessage() {
+  hintBannerEl.classList.add('hidden');
+  cardManager.setHintedSymbol(null);
+}
+
+function setupLevelInScene(levelIndex) {
+  if (countdownInterval) {
+    clearInterval(countdownInterval);
+    countdownInterval = null;
+  }
+  const level = gameState.loadLevel(levelIndex);
+  gateArea.resetDoorsImmediate();
+  gateArea.setLevelClue(level);
+  cardManager.spawnCards(gameState.cards);
+  resetPlayerPosition();
+  hideHintMessage();
+  scienceToastEl.classList.add('hidden');
+  clearOverlay.classList.add('hidden');
+  victoryOverlay.classList.add('hidden');
+  updatePasswordHud();
+}
+
+function attemptPullCard(uid) {
+  if (!gameStarted || gameState.gateUnlocked || gameState.levelCleared) return false;
+  const started = cardManager.launchTelekineticPull(uid, camera, (entry) => {
+    const res = gameState.collectCard(entry.uid);
+    if (!res.ok) return;
+
+    updatePasswordHud();
+    showScienceToast(res.element, res.status);
+
+    // Clear Stage-3 hint once the right symbol was grabbed
+    if (res.status !== 'mismatch') {
+      hideHintMessage();
+    }
+
+    if (res.unlockedNow) {
+      sound.playGateUnlock();
+      cardManager.spawnCelebrationBurst(new THREE.Vector3(GATE_POS.x, 1.5, GATE_POS.z + 1.0));
+      confetti2d.burst(95);
+    } else if (res.status === 'progress') {
+      sound.playCollectOk();
+    } else {
+      sound.playCollectWarn();
+    }
+  });
+
+  if (started) {
+    sound.playPull();
+  }
+  return started;
+}
+
+function triggerLevelClear() {
+  const result = gameState.completeCurrentLevel();
+  if (!result.ok) return;
+
+  sound.playLevelClear();
+  sound.speakWord(result.level.targetWord);
+  confetti2d.burst(115);
+  btnEnterPortal.classList.add('hidden');
+
+  if (result.isFinal) {
+    showVictoryScreen();
+    return;
+  }
+
+  clearTitleEl.textContent = `✨ 第 ${result.level.id} 關通關！`;
+  clearWordBannerEl.textContent = `${result.level.targetWord}（${result.level.meaningZh}）`;
+  clearElementsListEl.innerHTML = result.usedElements
+    .map(
+      (el) => `
+      <div class="recap-row">
+        <div class="recap-badge" style="background:linear-gradient(145deg, ${el.color}, ${el.bgDark})">
+          <small>${el.number}</small>
+          <strong>${el.symbol}</strong>
+        </div>
+        <div class="recap-text">
+          <strong>${el.zhName}（${el.enName} · 原子序數 ${el.number}）</strong>
+          <p>${el.fact}</p>
+        </div>
+      </div>`
+    )
+    .join('');
+
+  clearOverlay.classList.remove('hidden');
+
+  let remaining = 6;
+  clearCountdownEl.textContent = `${remaining} 秒後自動前往下一關...`;
+  if (countdownInterval) clearInterval(countdownInterval);
+  countdownInterval = setInterval(() => {
+    remaining--;
+    if (remaining <= 0) {
+      clearInterval(countdownInterval);
+      countdownInterval = null;
+      goToNextLevel();
+    } else {
+      clearCountdownEl.textContent = `${remaining} 秒後自動前往下一關...`;
+    }
+  }, 1000);
+}
+
+function goToNextLevel() {
+  if (countdownInterval) {
+    clearInterval(countdownInterval);
+    countdownInterval = null;
+  }
+  const next = gameState.nextLevel();
+  if (next.hasNext) {
+    setupLevelInScene(gameState.levelIndex);
+  } else {
+    showVictoryScreen();
+  }
+}
+
+function showVictoryScreen() {
+  clearOverlay.classList.add('hidden');
+  const collectedSymbols = [...gameState.discoveredElements];
+  const displayList =
+    collectedSymbols.length > 0
+      ? collectedSymbols.map((sym) => getElementInfo(sym)).filter(Boolean)
+      : Object.values(ELEMENTS).slice(0, 7);
+
+  victoryGridEl.innerHTML = displayList
+    .map(
+      (el) => `
+      <div class="victory-tile">
+        <div class="victory-tile-top">
+          <div class="victory-dot" style="background:linear-gradient(145deg, ${el.color}, ${el.bgDark})">${el.symbol}</div>
+          <div>
+            <strong>${el.zhName}</strong>
+            <div style="font-size:0.78rem;color:#64748b">#${el.number} ${el.enName}</div>
+          </div>
+        </div>
+        <p>${el.fact}</p>
+      </div>`
+    )
+    .join('');
+
+  victoryOverlay.classList.remove('hidden');
+  confetti2d.burst(140);
+}
+
+// =========================================================================
+// 5. BUTTONS, TOUCH JOYSTICK, LOOK DRAG, DIRECT TAP & KEYBOARD HANDLERS
+// =========================================================================
+btnStart.addEventListener('click', () => {
+  sound.ensureContext();
+  sound.playClick();
+  gameStarted = true;
+  startOverlay.classList.add('hidden');
+  hudEl.classList.remove('hidden');
+});
+
+btnHint.addEventListener('click', () => {
+  if (!gameStarted || gameState.levelCleared) return;
+  sound.playHint();
+  const res = gameState.advanceHint();
+  showHintMessage(res.text, res.highlightSymbol);
+});
+
+btnUndo.addEventListener('click', () => {
+  if (!gameStarted || gameState.levelCleared) return;
+  const res = gameState.undoLast();
+  if (res.ok) {
+    sound.playUndo();
+    cardManager.restoreCard(res.restored.uid);
+    updatePasswordHud();
+  }
+});
+
+btnReset.addEventListener('click', () => {
+  if (!gameStarted || gameState.levelCleared) return;
+  sound.playUndo();
+  gameState.resetLevel();
+  gateArea.resetDoorsImmediate();
+  cardManager.restoreAll();
+  hideHintMessage();
+  scienceToastEl.classList.add('hidden');
+  updatePasswordHud();
+});
+
+btnMute.addEventListener('click', () => {
+  const muted = sound.toggleMute();
+  btnMute.textContent = muted ? '🔇' : '🔊';
+});
+
+btnQuality.addEventListener('click', () => {
+  sound.playClick();
+  ultraQuality = !ultraQuality;
+  qualityLabelEl.textContent = ultraQuality ? '超高' : '流暢';
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ultraQuality ? 2.5 : 1.5));
+  composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ultraQuality ? 2.5 : 1.5));
+  world.setGrassDensity(ultraQuality);
+});
+
+btnEnterPortal.addEventListener('click', () => {
+  if (gameState.gateUnlocked && !gameState.levelCleared) {
+    triggerLevelClear();
+  }
+});
+
+btnNextLevel.addEventListener('click', () => {
+  sound.playClick();
+  goToNextLevel();
+});
+
+btnSpeakWord.addEventListener('click', () => {
+  sound.speakWord(gameState.currentLevel.targetWord);
+});
+
+btnReplay.addEventListener('click', () => {
+  sound.playClick();
+  gameState.restartGame();
+  setupLevelInScene(0);
+});
+
+scienceToastEl.addEventListener('click', () => {
+  scienceToastEl.classList.add('hidden');
+});
+
+// Virtual Joystick (Bottom-Left)
+const JOY_MAX_RADIUS = 38;
+function updateJoystickFromClient(clientX, clientY) {
+  const rect = joystickZone.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  let dx = clientX - cx;
+  let dy = clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > JOY_MAX_RADIUS) {
+    dx = (dx / dist) * JOY_MAX_RADIUS;
+    dy = (dy / dist) * JOY_MAX_RADIUS;
+  }
+  joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  joyState.dx = dx / JOY_MAX_RADIUS;
+  joyState.dy = dy / JOY_MAX_RADIUS;
+}
+
+joystickZone.addEventListener('pointerdown', (e) => {
+  if (!gameStarted) return;
+  e.stopPropagation();
+  joyState.active = true;
+  joyState.pointerId = e.pointerId;
+  joystickZone.setPointerCapture(e.pointerId);
+  updateJoystickFromClient(e.clientX, e.clientY);
+});
+
+joystickZone.addEventListener('pointermove', (e) => {
+  if (!joyState.active || e.pointerId !== joyState.pointerId) return;
+  e.stopPropagation();
+  updateJoystickFromClient(e.clientX, e.clientY);
+});
+
+const endJoystick = (e) => {
+  if (!joyState.active || e.pointerId !== joyState.pointerId) return;
+  joyState.active = false;
+  joyState.pointerId = null;
+  joyState.dx = 0;
+  joyState.dy = 0;
+  joystickKnob.style.transform = 'translate(0px, 0px)';
+};
+joystickZone.addEventListener('pointerup', endJoystick);
+joystickZone.addEventListener('pointercancel', endJoystick);
+
+// Right-Side Look Drag + Direct Card Tap + Right-Half Telekinetic Grab Tap
+canvas.addEventListener('pointerdown', (e) => {
+  if (!gameStarted || !clearOverlay.classList.contains('hidden') || !victoryOverlay.classList.contains('hidden')) {
+    return;
+  }
+  sound.ensureContext();
+  if (lookState.active) return;
+
+  lookState.active = true;
+  lookState.pointerId = e.pointerId;
+  lookState.startX = e.clientX;
+  lookState.startY = e.clientY;
+  lookState.lastX = e.clientX;
+  lookState.lastY = e.clientY;
+  lookState.startTime = performance.now();
+  lookState.movedDist = 0;
+  canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!lookState.active || e.pointerId !== lookState.pointerId) return;
+  const dx = e.clientX - lookState.lastX;
+  const dy = e.clientY - lookState.lastY;
+  lookState.lastX = e.clientX;
+  lookState.lastY = e.clientY;
+  lookState.movedDist += Math.hypot(dx, dy);
+
+  const sensitivity = e.pointerType === 'touch' ? 0.0046 : 0.0034;
+  playerYaw -= dx * sensitivity;
+  playerPitch = Math.max(-0.55, Math.min(0.62, playerPitch - dy * sensitivity));
+});
+
+const endLookPointer = (e) => {
+  if (!lookState.active || e.pointerId !== lookState.pointerId) return;
+  const elapsedTap = performance.now() - lookState.startTime;
+  const wasTap = lookState.movedDist < 12 && elapsedTap < 360;
+  lookState.active = false;
+  lookState.pointerId = null;
+
+  if (!wasTap || !gameStarted || gameState.levelCleared) return;
+
+  // 1. Direct click/tap raycast onto any visible 3D element card
+  const ndc = new THREE.Vector2(
+    (e.clientX / window.innerWidth) * 2 - 1,
+    -(e.clientY / window.innerHeight) * 2 + 1
+  );
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(cardManager.getActiveMeshes(), false);
+  if (hits.length > 0 && hits[0].object.userData.cardUid) {
+    attemptPullCard(hits[0].object.userData.cardUid);
+    return;
+  }
+
+  // 2. Tap anywhere on right half of screen to pull reticle-locked card
+  if (e.clientX >= window.innerWidth * 0.42 && aimedEntry) {
+    attemptPullCard(aimedEntry.uid);
+  }
+};
+canvas.addEventListener('pointerup', endLookPointer);
+canvas.addEventListener('pointercancel', endLookPointer);
+
+// Desktop Keyboard Fallback
+window.addEventListener('keydown', (e) => {
+  if (!gameStarted) {
+    if (e.code === 'Space' || e.code === 'Enter') {
+      btnStart.click();
+    }
+    return;
+  }
+
+  keys.add(e.code);
+
+  if (e.code === 'Space' || e.code === 'Enter') {
+    e.preventDefault();
+    if (!clearOverlay.classList.contains('hidden')) {
+      goToNextLevel();
+      return;
+    }
+    if (gameState.gateUnlocked && !gameState.levelCleared) {
+      triggerLevelClear();
+      return;
+    }
+    if (aimedEntry) {
+      attemptPullCard(aimedEntry.uid);
+    }
+  } else if (e.code === 'KeyH') {
+    btnHint.click();
+  } else if (e.code === 'KeyZ' || e.code === 'Backspace') {
+    e.preventDefault();
+    btnUndo.click();
+  } else if (e.code === 'KeyR') {
+    btnReset.click();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+});
+
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+  confetti2d.resize();
+});
+
+// =========================================================================
+// 6. MAIN RENDER & SIMULATION LOOP
+// =========================================================================
+setupLevelInScene(0);
+
+const clock = new THREE.Clock();
+const forwardVec = new THREE.Vector3();
+const rightVec = new THREE.Vector3();
+
+function updatePlayerMovement(dt) {
+  // Keyboard Q/E head turn
+  const turnSpeed = 1.9;
+  if (keys.has('KeyQ')) playerYaw += turnSpeed * dt;
+  if (keys.has('KeyE')) playerYaw -= turnSpeed * dt;
+
+  // Combine keyboard WASD/Arrows + virtual joystick
+  let moveForward = -joyState.dy;
+  let moveRight = joyState.dx;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) moveForward += 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) moveForward -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) moveRight += 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) moveRight -= 1;
+
+  const mag = Math.hypot(moveForward, moveRight);
+  if (mag > 0.05) {
+    const scale = Math.min(1, mag) / mag;
+    moveForward *= scale;
+    moveRight *= scale;
+
+    forwardVec.set(-Math.sin(playerYaw), 0, -Math.cos(playerYaw));
+    rightVec.set(Math.cos(playerYaw), 0, -Math.sin(playerYaw));
+
+    const nextX = playerPos.x + (forwardVec.x * moveForward + rightVec.x * moveRight) * MOVE_SPEED * dt;
+    const nextZ = playerPos.z + (forwardVec.z * moveForward + rightVec.z * moveRight) * MOVE_SPEED * dt;
+
+    // Meadow fence circular boundary
+    const distFromCenter = Math.hypot(nextX, nextZ);
+    if (distFromCenter < WALK_BOUNDARY) {
+      // Gate pillar & closed-door collision
+      const nearGateZ = nextZ < GATE_POS.z + 1.45 && nextZ > GATE_POS.z - 2.0;
+      const hitLeftPillar = nearGateZ && nextX < -2.1 && nextX > -4.6;
+      const hitRightPillar = nearGateZ && nextX > 2.1 && nextX < 4.6;
+      const hitClosedDoor = !gameState.gateUnlocked && nearGateZ && Math.abs(nextX) <= 2.3;
+
+      if (!hitLeftPillar && !hitRightPillar && !hitClosedDoor) {
+        playerPos.x = nextX;
+        playerPos.z = nextZ;
+      }
+    }
+
+    walkBobTime += dt * 9.5;
+  } else {
+    walkBobTime *= 0.9;
+  }
+
+  const bobOffset = Math.sin(walkBobTime) * (mag > 0.05 ? 0.055 : 0);
+  camera.position.set(playerPos.x, PLAYER_EYE_HEIGHT + bobOffset, playerPos.z);
+  camera.rotation.order = 'YXZ';
+  camera.rotation.y = playerYaw;
+  camera.rotation.x = playerPitch;
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, clock.getDelta());
+  const elapsed = clock.elapsedTime;
+
+  skyDome.uniforms.uTime.value = elapsed;
+  world.update(elapsed, dt);
+  gateArea.update(elapsed, dt);
+  cardManager.update(elapsed, dt, camera.position);
+  confetti2d.update(dt);
+
+  if (!gameStarted) {
+    // Scenic gentle camera showcase panning slightly over the fairytale meadow & gate on title screen
+    camera.position.set(Math.sin(elapsed * 0.22) * 3.8, 3.1, 13.5);
+    camera.lookAt(1.2, 3.2, -19.0);
+  } else {
+    updatePlayerMovement(dt);
+
+    // Check center reticle lock-on target
+    if (!gameState.gateUnlocked && !gameState.levelCleared) {
+      aimedEntry = cardManager.findAimedCard(camera);
+    } else {
+      aimedEntry = null;
+      cardManager.lockedUid = null;
+    }
+
+    if (aimedEntry) {
+      reticleRingEl.classList.add('locked');
+      lockPromptEl.classList.remove('hidden');
+      lockSymbolEl.textContent = `${aimedEntry.symbol} ${aimedEntry.info.zhName}`;
+    } else {
+      reticleRingEl.classList.remove('locked');
+      lockPromptEl.classList.add('hidden');
+    }
+
+    // Walk into open glowing magic portal to clear level
+    if (gateArea.isPlayerEnteringPortal(playerPos)) {
+      triggerLevelClear();
+    }
+
+    radar.render({
+      playerPos,
+      playerYaw,
+      cards: gameState.cards,
+      gateUnlocked: gameState.gateUnlocked,
+      hintedSymbol: cardManager.hintedSymbol,
+      elapsed,
+    });
+  }
+
+  if (ultraQuality) {
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
+}
+
+animate();

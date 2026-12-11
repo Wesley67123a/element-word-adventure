@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>元素密碼門大冒險 — 3D 化學解密闖關遊戲</title>
+    <meta
+      name="description"
+      content="適合 6–12 歲小學生的 3D 第一視角化學元素拼字解密闖關遊戲：觀察現場 3D 線索猜英文單字，隔空吸取全息元素卡打開魔法密碼大門！"
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='16' fill='%230f2940' stroke='%23fbbf24' stroke-width='4'/%3E%3Cpath d='M18 48V28a14 14 0 0 1 28 0v20' fill='none' stroke='%2334f5c5' stroke-width='6' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='28' r='6' fill='%23fde047'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Noto+Sans+TC:wght@500;700;900&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <!-- 3D WebGL 遊戲主舞台 -->
+      <canvas id="game-canvas" aria-label="元素密碼門大冒險 3D 遊戲畫面"></canvas>
+
+      <!-- 2D 慶祝彩紙粒子層 -->
+      <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+      <!-- 遊戲中 HUD 介面 -->
+      <div id="hud" class="hud hidden">
+        <!-- 左上：關卡與謎語提醒 -->
+        <div class="hud-top-left">
+          <div class="level-badge" id="level-badge">第 1 / 4 關</div>
+          <div class="riddle-card" id="riddle-card">
+            <span class="riddle-icon" aria-hidden="true">🔍</span>
+            <span id="riddle-text">觀察魔法大門旁的線索道具吧！</span>
+          </div>
+        </div>
+
+        <!-- 正上方：神秘密碼槽（不提前劇透答案） -->
+        <div class="hud-top-center">
+          <div class="password-panel" id="password-panel">
+            <div class="password-slots" id="password-slots" aria-live="polite"></div>
+            <div class="collected-strip" id="collected-strip"></div>
+          </div>
+          <div class="hint-banner hidden" id="hint-banner" role="status" aria-live="polite"></div>
+        </div>
+
+        <!-- 右上：功能按鈕列 ＋ 即時迷你雷達 -->
+        <div class="hud-top-right">
+          <div class="action-dock" role="toolbar" aria-label="遊戲功能操作">
+            <button type="button" class="hud-btn" id="btn-hint" title="分階段提示 (H)">
+              <span aria-hidden="true">💡</span><span>提示</span>
+            </button>
+            <button type="button" class="hud-btn" id="btn-undo" title="退回上一張 (Z)">
+              <span aria-hidden="true">↩</span><span>退回</span>
+            </button>
+            <button type="button" class="hud-btn" id="btn-reset" title="重置本關 (R)">
+              <span aria-hidden="true">🔄</span><span>重置</span>
+            </button>
+            <button type="button" class="hud-btn icon-only" id="btn-mute" title="音效開關" aria-label="音效開關">
+              🔊
+            </button>
+            <button type="button" class="hud-btn" id="btn-quality" title="切換畫質模式">
+              <span aria-hidden="true">✨</span><span id="quality-label">超高</span>
+            </button>
+          </div>
+          <div class="radar-wrap" title="迷你雷達：金色方形是魔法大門，亮點是元素卡">
+            <canvas id="radar-canvas" width="116" height="116"></canvas>
+            <span class="radar-caption">雷達</span>
+          </div>
+        </div>
+
+        <!-- 中央隔空吸取準心與鎖定提示 -->
+        <div class="reticle-wrap" id="reticle-wrap" aria-hidden="true">
+          <div class="reticle-ring" id="reticle-ring">
+            <div class="reticle-dot"></div>
+          </div>
+          <div class="lock-prompt hidden" id="lock-prompt">
+            ✨ 輕點右半區吸取 <strong id="lock-symbol">Ba</strong>
+          </div>
+        </div>
+
+        <!-- 左下角：觸控虛擬搖桿 -->
+        <div class="joystick-zone" id="joystick-zone" aria-label="移動搖桿">
+          <div class="joystick-base" id="joystick-base">
+            <div class="joystick-knob" id="joystick-knob"></div>
+          </div>
+        </div>
+
+        <!-- 右下角：精簡操作提示（桌面／觸控自適應） -->
+        <div class="controls-legend" id="controls-legend">
+          拖曳右半螢幕轉動視角 · 輕點卡片或右半區隔空吸取 · WASD 移動 / 空白鍵吸取
+        </div>
+
+        <!-- 底部中央：非遮擋式元素科普卡 & 傳送門快捷按鈕 -->
+        <div class="bottom-dock">
+          <button type="button" class="portal-shortcut hidden" id="btn-enter-portal">
+            ✨ 密碼門已開啟！點擊進入傳送門
+          </button>
+
+          <div class="science-toast hidden" id="science-toast" role="status" aria-live="polite">
+            <div class="science-badge" id="toast-badge">
+              <span class="science-num" id="toast-num">56</span>
+              <span class="science-sym" id="toast-sym">Ba</span>
+            </div>
+            <div class="science-body">
+              <div class="science-head">
+                <strong id="toast-name">鋇</strong>
+                <span class="science-status" id="toast-status">密碼前進中</span>
+              </div>
+              <p class="science-fact" id="toast-fact"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 開場歡迎覆蓋層（透視後方即時運算的 3D 童話草地與密碼大門） -->
+      <div class="overlay" id="start-overlay">
+        <div class="modal-card start-card">
+          <h1>元素密碼門大冒險</h1>
+          <p class="modal-lead">
+            觀察魔法大門旁的 3D 線索道具猜出英文單字，在陽光草地上隔空吸取化學元素卡，解鎖旋轉傳送門！
+          </p>
+          <div class="howto-grid">
+            <div class="howto-item">
+              <span class="howto-icon" aria-hidden="true">🕹️</span>
+              <div>
+                <strong>自由探索</strong>
+                <span>左下搖桿或 WASD 走動，拖曳右半螢幕轉動視角</span>
+              </div>
+            </div>
+            <div class="howto-item">
+              <span class="howto-icon" aria-hidden="true">🪄</span>
+              <div>
+                <strong>隔空吸取</strong>
+                <span>瞄準元素卡後輕點右半區、直接點卡片或按空白鍵</span>
+              </div>
+            </div>
+            <div class="howto-item">
+              <span class="howto-icon" aria-hidden="true">🧪</span>
+              <div>
+                <strong>邊玩邊學</strong>
+                <span>每張元素卡都有小學生生活科普，按順序拼出密碼開門</span>
+              </div>
+            </div>
+          </div>
+          <button type="button" class="primary-btn" id="btn-start">開始 3D 魔法冒險</button>
+        </div>
+      </div>
+
+      <!-- 單關通關元素科普彙整視窗 -->
+      <div class="overlay hidden" id="clear-overlay">
+        <div class="modal-card clear-card">
+          <div class="clear-word-row">
+            <h2 id="clear-title">第 1 關通關！</h2>
+            <button type="button" class="speak-btn" id="btn-speak-word" title="聽英文發音">
+              🔊 聽發音
+            </button>
+          </div>
+          <div class="solved-word-banner" id="clear-word-banner">BANANA（香蕉）</div>
+          <p class="clear-subtitle">這關用到的化學元素小百科：</p>
+          <div class="element-recap-list" id="clear-elements-list"></div>
+          <div class="clear-footer">
+            <span class="countdown-text" id="clear-countdown">5 秒後自動前往下一關...</span>
+            <button type="button" class="primary-btn" id="btn-next-level">立刻前往下一關</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 全部通關黃金獎盃總覽視窗 -->
+      <div class="overlay hidden" id="victory-overlay">
+        <div class="modal-card victory-card">
+          <div class="trophy-art" aria-hidden="true">🏆</div>
+          <h2>小小化學大冒險家！全部通關！</h2>
+          <p class="modal-lead">
+            你成功解開了 4 座魔法密碼大門，以下是你在冒險中探索並收集的化學元素圖鑑：
+          </p>
+          <div class="victory-grid" id="victory-elements-grid"></div>
+          <button type="button" class="primary-btn" id="btn-replay">再玩一次冒險</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

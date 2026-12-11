@@ -1,0 +1,457 @@
+import * as THREE from 'three';
+import { getElementInfo } from '../game/elements.js';
+import { createElementCardTexture } from './textures.js';
+
+/**
+ * 管理場景中所有漂浮 3D 全息元素卡片、隔空弧線吸取動畫、星光拖尾與通關 3D 彩紙爆炸
+ */
+export class ElementCardManager {
+  constructor(scene, maxAniso, glowTex) {
+    this.scene = scene;
+    this.maxAniso = maxAniso;
+    this.glowTex = glowTex;
+    this.cardTexCache = new Map();
+    this.items = new Map(); // uid -> cardEntry
+    this.flyingAnimations = [];
+    this.trails = [];
+    this.confetti = [];
+    this.lockedUid = null;
+    this.hintedSymbol = null;
+
+    this.cardGeo = new THREE.BoxGeometry(1.52, 1.9, 0.09);
+    this.rimMat = new THREE.MeshStandardMaterial({
+      color: '#f8d264',
+      metalness: 0.88,
+      roughness: 0.22,
+    });
+    this.trailGeo = new THREE.SpriteMaterial({
+      map: glowTex,
+      color: '#ffffff',
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+  }
+
+  getCardTexture(symbol) {
+    if (!this.cardTexCache.has(symbol)) {
+      const info = getElementInfo(symbol);
+      this.cardTexCache.set(symbol, createElementCardTexture(info, this.maxAniso));
+    }
+    return this.cardTexCache.get(symbol);
+  }
+
+  clearAll() {
+    for (const entry of this.items.values()) {
+      this.scene.remove(entry.root);
+    }
+    this.items.clear();
+    this.flyingAnimations = [];
+    this.lockedUid = null;
+    this.hintedSymbol = null;
+  }
+
+  spawnCards(cardList) {
+    this.clearAll();
+
+    cardList.forEach((cardData, idx) => {
+      const info = getElementInfo(cardData.symbol);
+      const tex = this.getCardTexture(cardData.symbol);
+
+      const root = new THREE.Group();
+      root.position.set(cardData.x, 0, cardData.z);
+      this.scene.add(root);
+
+      // Front & Back iridescent foil card material
+      const faceMat = new THREE.MeshPhysicalMaterial({
+        map: tex,
+        roughness: 0.18,
+        metalness: 0.14,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.12,
+        iridescence: 0.82,
+        iridescenceIOR: 1.4,
+        emissive: new THREE.Color(info.color),
+        emissiveIntensity: 0.12,
+      });
+
+      const materials = [
+        this.rimMat,
+        this.rimMat,
+        this.rimMat,
+        this.rimMat,
+        faceMat,
+        faceMat,
+      ];
+
+      const cardHolder = new THREE.Group();
+      cardHolder.position.y = 2.05;
+      root.add(cardHolder);
+
+      const cardMesh = new THREE.Mesh(this.cardGeo, materials);
+      cardMesh.castShadow = true;
+      cardMesh.userData.cardUid = cardData.uid;
+      cardHolder.add(cardMesh);
+
+      // Orbiting crystalline halo ring around card
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: info.accent,
+        transparent: true,
+        opacity: 0.52,
+        blending: THREE.AdditiveBlending,
+      });
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.032, 8, 36), haloMat);
+      halo.rotation.x = Math.PI * 0.42;
+      cardHolder.add(halo);
+
+      // Vertical translucent beacon beam so cards are effortlessly spotted across the big 34-unit meadow
+      const beaconMat = new THREE.MeshBasicMaterial({
+        color: info.color,
+        transparent: true,
+        opacity: 0.2,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.72, 6.2, 16, 1, true), beaconMat);
+      beacon.position.y = 3.1;
+      root.add(beacon);
+
+      // Ground magic circle rune ring
+      const groundRingMat = new THREE.MeshBasicMaterial({
+        color: info.accent,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const groundRing = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.94, 28), groundRingMat);
+      groundRing.rotation.x = -Math.PI / 2;
+      groundRing.position.y = 0.06;
+      root.add(groundRing);
+
+      this.items.set(cardData.uid, {
+        uid: cardData.uid,
+        symbol: cardData.symbol,
+        info,
+        homePos: new THREE.Vector3(cardData.x, 0, cardData.z),
+        root,
+        cardHolder,
+        cardMesh,
+        faceMat,
+        halo,
+        haloMat,
+        beacon,
+        beaconMat,
+        groundRing,
+        groundRingMat,
+        phase: idx * 1.15,
+        collected: false,
+        flying: false,
+      });
+    });
+  }
+
+  /**
+   * 取得所有目前仍在草地上的可吸取卡片網格（供 Raycast 點擊與中央準心鎖定）
+   */
+  getActiveMeshes() {
+    const meshes = [];
+    for (const entry of this.items.values()) {
+      if (!entry.collected && !entry.flying) {
+        meshes.push(entry.cardMesh);
+      }
+    }
+    return meshes;
+  }
+
+  /**
+   * 計算畫面中央準心自動鎖定目標（結合視線夾角與螢幕中心距離，無須走近即可隔空鎖定）
+   */
+  findAimedCard(camera) {
+    const camPos = new THREE.Vector3();
+    const camDir = new THREE.Vector3();
+    camera.getWorldPosition(camPos);
+    camera.getWorldDirection(camDir);
+
+    let bestEntry = null;
+    let bestScore = Infinity;
+    const toCard = new THREE.Vector3();
+
+    for (const entry of this.items.values()) {
+      if (entry.collected || entry.flying) continue;
+      entry.cardHolder.getWorldPosition(toCard);
+      toCard.sub(camPos);
+      const dist = toCard.length();
+      if (dist > 46 || dist < 0.8) continue;
+
+      const dir = toCard.clone().divideScalar(dist);
+      const dot = camDir.dot(dir);
+      // Generous ~13.5 degree auto-aim cone for joyful iPad/kid targeting
+      if (dot < 0.972) continue;
+
+      const anglePenalty = (1 - dot) * 140;
+      const score = anglePenalty + dist * 0.035;
+      if (score < bestScore) {
+        bestScore = score;
+        bestEntry = entry;
+      }
+    }
+
+    this.lockedUid = bestEntry ? bestEntry.uid : null;
+    return bestEntry;
+  }
+
+  setHintedSymbol(symbol) {
+    this.hintedSymbol = symbol;
+  }
+
+  /**
+   * 觸發隔空弧線吸取動畫 + 星光粒子拖尾，飛到手中時呼叫 onArrive
+   */
+  launchTelekineticPull(uid, camera, onArrive) {
+    const entry = this.items.get(uid);
+    if (!entry || entry.collected || entry.flying) return false;
+
+    entry.flying = true;
+    entry.beacon.visible = false;
+    entry.groundRing.visible = false;
+
+    const startWorld = new THREE.Vector3();
+    entry.cardHolder.getWorldPosition(startWorld);
+
+    // Detach cardHolder into world space for smooth Bezier arc straight to player hand
+    this.scene.attach(entry.cardHolder);
+    entry.cardHolder.position.copy(startWorld);
+
+    this.flyingAnimations.push({
+      entry,
+      startWorld,
+      camera,
+      elapsed: 0,
+      duration: 0.58,
+      onArrive,
+      sparkTimer: 0,
+    });
+    return true;
+  }
+
+  /**
+   * 退回或重置時將卡片優雅放回原本草地位置
+   */
+  restoreCard(uid) {
+    const entry = this.items.get(uid);
+    if (!entry) return;
+    entry.collected = false;
+    entry.flying = false;
+    entry.root.visible = true;
+    entry.beacon.visible = true;
+    entry.groundRing.visible = true;
+    entry.root.attach(entry.cardHolder);
+    entry.cardHolder.position.set(0, 2.05, 0);
+    entry.cardHolder.scale.setScalar(1);
+    entry.cardHolder.rotation.set(0, 0, 0);
+  }
+
+  restoreAll() {
+    this.flyingAnimations = [];
+    for (const uid of this.items.keys()) {
+      this.restoreCard(uid);
+    }
+    this.hintedSymbol = null;
+  }
+
+  spawnTrailSpark(pos, colorHex) {
+    const mat = this.trailGeo.clone();
+    mat.color = new THREE.Color(colorHex);
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.copy(pos);
+    const sz = 0.34 + Math.random() * 0.28;
+    sprite.scale.set(sz, sz, 1);
+    this.scene.add(sprite);
+    this.trails.push({
+      sprite,
+      vel: new THREE.Vector3(
+        (Math.random() - 0.5) * 1.4,
+        0.5 + Math.random() * 1.1,
+        (Math.random() - 0.5) * 1.4
+      ),
+      life: 0,
+      maxLife: 0.55 + Math.random() * 0.25,
+    });
+  }
+
+  /**
+   * 通關大門解鎖時的 3D 彩紙與星光粒子大爆發
+   */
+  spawnCelebrationBurst(origin) {
+    const colors = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#c77dff', '#34f5c5'];
+    const pieceGeo = new THREE.PlaneGeometry(0.24, 0.14);
+
+    for (let i = 0; i < 110; i++) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: colors[i % colors.length],
+        emissive: colors[i % colors.length],
+        emissiveIntensity: 0.35,
+        roughness: 0.3,
+        metalness: 0.5,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(pieceGeo, mat);
+      mesh.position.copy(origin);
+      mesh.position.x += (Math.random() - 0.5) * 3.5;
+      mesh.position.y += 2.2 + Math.random() * 2.5;
+      mesh.position.z += (Math.random() - 0.5) * 1.2;
+      this.scene.add(mesh);
+
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 3.2 + Math.random() * 5.8;
+      this.confetti.push({
+        mesh,
+        vel: new THREE.Vector3(
+          Math.cos(angle) * speed,
+          4.5 + Math.random() * 6.5,
+          Math.sin(angle) * speed
+        ),
+        rotVel: new THREE.Vector3(
+          (Math.random() - 0.5) * 12,
+          (Math.random() - 0.5) * 12,
+          (Math.random() - 0.5) * 12
+        ),
+        life: 0,
+        maxLife: 3.4 + Math.random() * 1.5,
+      });
+    }
+  }
+
+  update(elapsed, dt, cameraPos = null) {
+    // 1. Animate idle floating, gentle player-facing shimmer sway, & lock-on / hint pulse
+    for (const entry of this.items.values()) {
+      if (entry.collected || entry.flying) continue;
+
+      const isLocked = entry.uid === this.lockedUid;
+      const isHinted = this.hintedSymbol && entry.symbol === this.hintedSymbol;
+
+      entry.cardHolder.position.y = 2.05 + Math.sin(elapsed * 2.1 + entry.phase) * 0.24;
+      if (cameraPos) {
+        const faceAngle = Math.atan2(
+          cameraPos.x - entry.homePos.x,
+          cameraPos.z - entry.homePos.z
+        );
+        const sway = Math.sin(elapsed * (isLocked ? 2.4 : 1.35) + entry.phase) * 0.28;
+        entry.cardHolder.rotation.y = faceAngle + sway;
+      } else {
+        entry.cardHolder.rotation.y = elapsed * (isLocked ? 1.5 : 0.72) + entry.phase;
+      }
+
+      const targetScale = isLocked ? 1.18 : isHinted ? 1.1 + Math.sin(elapsed * 6) * 0.08 : 1.0;
+      const curScale = entry.cardHolder.scale.x;
+      entry.cardHolder.scale.setScalar(curScale + (targetScale - curScale) * Math.min(1, dt * 10));
+
+      entry.faceMat.emissiveIntensity = isLocked ? 0.22 : isHinted ? 0.2 : 0.08;
+      entry.halo.rotation.z = elapsed * (isLocked ? 2.6 : 1.0);
+      entry.haloMat.opacity = isLocked ? 0.9 : isHinted ? 0.8 : 0.42;
+      entry.haloMat.color.set(isLocked ? '#34f5c5' : isHinted ? '#fde047' : entry.info.accent);
+
+      entry.beaconMat.opacity = isHinted
+        ? 0.26 + Math.sin(elapsed * 6.5) * 0.1
+        : isLocked
+          ? 0.16
+          : 0.12;
+      entry.beaconMat.color.set(isHinted ? '#fde047' : entry.info.color);
+
+      const ringPulse = 1.0 + Math.sin(elapsed * 2.8 + entry.phase) * 0.1;
+      entry.groundRing.scale.setScalar(isLocked ? 1.24 : ringPulse);
+      entry.groundRingMat.color.set(isHinted ? '#fde047' : entry.info.accent);
+    }
+
+    // 2. Update telekinetic Bezier arc suction animations
+    for (let i = this.flyingAnimations.length - 1; i >= 0; i--) {
+      const anim = this.flyingAnimations[i];
+      anim.elapsed += dt;
+      anim.sparkTimer += dt;
+      const t = Math.min(1, anim.elapsed / anim.duration);
+      const ease = 1 - Math.pow(1 - t, 3);
+
+      // Compute dynamic destination just below-center of camera ("in hand")
+      const camPos = new THREE.Vector3();
+      const camForward = new THREE.Vector3();
+      const camUp = new THREE.Vector3(0, 1, 0);
+      anim.camera.getWorldPosition(camPos);
+      anim.camera.getWorldDirection(camForward);
+      const dest = camPos
+        .clone()
+        .add(camForward.multiplyScalar(1.35))
+        .add(camUp.multiplyScalar(-0.48));
+
+      // Elevated arc control point
+      const ctrl = anim.startWorld.clone().lerp(dest, 0.48);
+      ctrl.y += 2.6;
+
+      // Quadratic Bezier P(t) = (1-t)^2 P0 + 2(1-t)t P1 + t^2 P2
+      const inv = 1 - ease;
+      const pos = new THREE.Vector3()
+        .addScaledVector(anim.startWorld, inv * inv)
+        .addScaledVector(ctrl, 2 * inv * ease)
+        .addScaledVector(dest, ease * ease);
+
+      anim.entry.cardHolder.position.copy(pos);
+      anim.entry.cardHolder.rotation.y += dt * 11.0;
+      anim.entry.cardHolder.rotation.z = Math.sin(t * Math.PI) * 0.45;
+      anim.entry.cardHolder.scale.setScalar(1.0 - ease * 0.72);
+
+      if (anim.sparkTimer > 0.028) {
+        anim.sparkTimer = 0;
+        this.spawnTrailSpark(pos, anim.entry.info.accent);
+        this.spawnTrailSpark(pos, '#fff7cc');
+      }
+
+      if (t >= 1) {
+        anim.entry.flying = false;
+        anim.entry.collected = true;
+        anim.entry.root.visible = false;
+        anim.entry.root.attach(anim.entry.cardHolder);
+        this.flyingAnimations.splice(i, 1);
+        if (anim.onArrive) anim.onArrive(anim.entry);
+      }
+    }
+
+    // 3. Update glowing starlight trails
+    for (let i = this.trails.length - 1; i >= 0; i--) {
+      const tr = this.trails[i];
+      tr.life += dt;
+      if (tr.life >= tr.maxLife) {
+        this.scene.remove(tr.sprite);
+        tr.sprite.material.dispose();
+        this.trails.splice(i, 1);
+        continue;
+      }
+      const p = tr.life / tr.maxLife;
+      tr.sprite.position.addScaledVector(tr.vel, dt);
+      tr.sprite.material.opacity = (1 - p) * 0.92;
+      tr.sprite.scale.multiplyScalar(0.975);
+    }
+
+    // 4. Update 3D celebration confetti
+    for (let i = this.confetti.length - 1; i >= 0; i--) {
+      const cf = this.confetti[i];
+      cf.life += dt;
+      if (cf.life >= cf.maxLife) {
+        this.scene.remove(cf.mesh);
+        cf.mesh.material.dispose();
+        this.confetti.splice(i, 1);
+        continue;
+      }
+      cf.vel.y -= 9.2 * dt;
+      cf.mesh.position.addScaledVector(cf.vel, dt);
+      if (cf.mesh.position.y < 0.08) {
+        cf.mesh.position.y = 0.08;
+        cf.vel.multiplyScalar(0.4);
+      }
+      cf.mesh.rotation.x += cf.rotVel.x * dt;
+      cf.mesh.rotation.y += cf.rotVel.y * dt;
+      cf.mesh.rotation.z += cf.rotVel.z * dt;
+    }
+  }
+}
