@@ -1,18 +1,16 @@
 /**
- * 四大童話化學解密關卡定義
- * 每一關皆配置 8–9 張元素卡，座標精心錯開所有建築焦點（大門、燒瓶燈塔、分子雕塑、波耳原子碑），
- * 讓元素卡在清爽草地區域清晰獨立呈現。
+ * 三大自由拼字元素花園關卡
+ * 每關場上配置 16 張常見且易於拼字的化學元素卡（錯開大門、燒瓶與分子雕塑焦點），
+ * 玩家只要用場上的元素自由組合出任一有效英文單字（至少 2 張元素卡）並提交，即可獲得鑰匙開門！
  */
 export const LEVELS = [
   {
     id: 1,
-    targetWord: 'BANANA',
-    meaningZh: '香蕉',
-    clueTitle: '黃金大香蕉雕塑',
-    riddle: '彎彎黃黃的水果，小猴子最愛吃！',
+    title: '初級元素花園',
+    clueTitle: '自由拼字範例：香蕉與好朋友',
+    riddle: '收集至少 2 張元素卡拼出任意英文單字，按下提交就能開門！',
     propType: 'banana',
-    required: ['Ba', 'Na', 'Na'],
-    distractors: ['K', 'O', 'He', 'Cu', 'Mg', 'Al'],
+    elements: ['Ba', 'Na', 'Na', 'C', 'At', 'B', 'N', 'O', 'K', 'H', 'He', 'Li', 'Fe', 'In', 'S', 'P'],
     spawnSlots: [
       { x: -8.5, z: 10.5 },
       { x: 8.5, z: 10.5 },
@@ -23,17 +21,22 @@ export const LEVELS = [
       { x: -14.5, z: 14.0 },
       { x: 14.5, z: 14.0 },
       { x: -15.5, z: -1.5 },
+      { x: 15.5, z: -1.5 },
+      { x: -6.5, z: 16.5 },
+      { x: 6.5, z: 16.5 },
+      { x: -16.0, z: 7.5 },
+      { x: 16.0, z: 7.5 },
+      { x: -13.5, z: -10.0 },
+      { x: 13.5, z: -10.0 },
     ],
   },
   {
     id: 2,
-    targetWord: 'BACON',
-    meaningZh: '培根',
-    clueTitle: '滋滋平底鍋與條紋培根',
-    riddle: '紅白條紋煎肉片，早餐配蛋超好吃！',
+    title: '進階生活實驗室',
+    clueTitle: '自由拼字範例：美味早餐與自然',
+    riddle: '用元素卡自由拼出任何英文單字（例如名詞、動詞或動物）！',
     propType: 'bacon',
-    required: ['Ba', 'Co', 'N'],
-    distractors: ['C', 'H', 'Au', 'Fe', 'S', 'Cl'],
+    elements: ['Ba', 'Co', 'N', 'C', 'H', 'O', 'Au', 'Fe', 'S', 'I', 'Ca', 'Al', 'Mg', 'Ar', 'Cu', 'Cl'],
     spawnSlots: [
       { x: -9.0, z: 11.0 },
       { x: 9.0, z: 11.0 },
@@ -44,17 +47,22 @@ export const LEVELS = [
       { x: -14.5, z: 14.5 },
       { x: 14.5, z: 14.5 },
       { x: 15.5, z: -1.5 },
+      { x: -15.5, z: -1.5 },
+      { x: -7.0, z: 17.0 },
+      { x: 7.0, z: 17.0 },
+      { x: -16.5, z: 7.5 },
+      { x: 16.5, z: 7.5 },
+      { x: -13.5, z: -10.5 },
+      { x: 13.5, z: -10.5 },
     ],
   },
   {
     id: 3,
-    targetWord: 'LIFE',
-    meaningZh: '生命',
-    clueTitle: '發光愛心與盆栽小嫩芽',
-    riddle: '愛心跳動與發芽，代表活著的力量！',
+    title: '終極元素聖殿',
+    clueTitle: '自由拼字範例：生命與星空',
+    riddle: '發揮創意！拼出任何你認識的英文單字，收集第 3 把魔法鑰匙！',
     propType: 'life',
-    required: ['Li', 'Fe'],
-    distractors: ['Ne', 'O', 'Na', 'P', 'Zn', 'Si'],
+    elements: ['Li', 'Fe', 'Ne', 'O', 'Na', 'P', 'Si', 'N', 'C', 'At', 'In', 'B', 'K', 'He', 'F', 'Ti'],
     spawnSlots: [
       { x: -8.5, z: 10.5 },
       { x: 8.5, z: 10.5 },
@@ -64,15 +72,23 @@ export const LEVELS = [
       { x: 10.5, z: -5.5 },
       { x: -14.0, z: 14.0 },
       { x: 14.0, z: 14.0 },
+      { x: -15.5, z: -1.5 },
+      { x: 15.5, z: -1.5 },
+      { x: -6.5, z: 16.5 },
+      { x: 6.5, z: 16.5 },
+      { x: -16.0, z: 7.5 },
+      { x: 16.0, z: 7.5 },
+      { x: -13.5, z: -10.0 },
+      { x: 13.5, z: -10.0 },
     ],
   },
 ];
 
 /**
- * 決定性或洗牌產生當前關卡卡片配置
+ * 決定性或洗牌產生當前關卡 16 張卡片配置
  */
 export function buildLevelCardList(level, rng = Math.random) {
-  const symbols = [...level.required, ...level.distractors];
+  const symbols = [...level.elements];
   const slots = [...level.spawnSlots];
 
   for (let i = slots.length - 1; i > 0; i--) {

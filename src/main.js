@@ -194,10 +194,11 @@ function updatePasswordHud() {
   const level = gameState.currentLevel;
 
   levelBadgeEl.textContent = `第 ${level.id} / ${gameState.totalLevels} 關 · 換關`;
-  riddleTextEl.textContent = `${level.riddle}（${level.targetWord.length} 字母）`;
+  riddleTextEl.textContent = level.riddle;
   attemptsLeftEl.textContent = `${gameState.attemptsLeft} / ${gameState.maxAttempts}`;
   keysCountEl.textContent = `${gameState.earnedKeys.size} / ${gameState.totalLevels}`;
 
+  const status = gameState.getPasswordStatus();
   passwordPanelEl.classList.toggle('unlocked', gameState.gateUnlocked);
   passwordSlotsEl.innerHTML = slots
     .map((slot) => {
@@ -210,7 +211,7 @@ function updatePasswordHud() {
     .join('');
 
   if (gameState.collected.length === 0) {
-    collectedStripEl.innerHTML = '<span class="collected-pill">尚未收集元素</span>';
+    collectedStripEl.innerHTML = '<span class="collected-pill">請收集至少 2 張元素卡拼單字</span>';
   } else {
     collectedStripEl.innerHTML = gameState.collected
       .map((item) => {
@@ -220,13 +221,18 @@ function updatePasswordHud() {
       .join('');
   }
 
-  const canSubmit = gameState.collected.length > 0 && !gameState.gateUnlocked && !gameState.levelCleared && !gameState.levelFailed;
+  const canSubmit = gameState.collected.length >= 2 && !gameState.gateUnlocked && !gameState.levelCleared && !gameState.levelFailed;
   btnSubmit.classList.toggle('hidden', !canSubmit);
+  if (status === 'valid_word') {
+    btnSubmit.textContent = '單字有效！提交取得鑰匙';
+  } else {
+    btnSubmit.textContent = '提交密碼取得鑰匙';
+  }
   btnEnterPortal.classList.toggle('hidden', !gameState.gateUnlocked || gameState.levelCleared);
   gateArea.updateMarquee(slots, level.id, gameState.gateUnlocked);
 }
 
-function showScienceToast(elementInfo, status) {
+function showScienceToast(elementInfo, status, wordInfo = null) {
   if (!elementInfo) return;
   toastBadgeEl.style.background = `linear-gradient(145deg, ${elementInfo.color}, ${elementInfo.bgDark})`;
   toastNumEl.textContent = String(elementInfo.number);
@@ -235,15 +241,15 @@ function showScienceToast(elementInfo, status) {
   toastFactEl.textContent = elementInfo.fact;
 
   scienceToastEl.classList.remove('hidden', 'ok', 'warn');
-  if (status === 'ready') {
+  if (status === 'valid_word' && wordInfo) {
     scienceToastEl.classList.add('ok');
-    toastStatusEl.textContent = '字母拼齊了！請按「提交密碼」';
-  } else if (status === 'progress') {
+    toastStatusEl.textContent = `已拼出「${wordInfo.word}」（${wordInfo.zh}）！可按提交`;
+  } else if (status === 'need_more') {
     scienceToastEl.classList.add('ok');
-    toastStatusEl.textContent = '密碼正確前進中';
+    toastStatusEl.textContent = '再收集至少 1 張元素卡組成單字';
   } else {
-    scienceToastEl.classList.add('warn');
-    toastStatusEl.textContent = '順序不對喔，可按「退回」';
+    scienceToastEl.classList.add('ok');
+    toastStatusEl.textContent = '繼續收集元素拼出英文單字';
   }
 
   if (toastTimer) clearTimeout(toastTimer);
@@ -288,16 +294,13 @@ function attemptPullCard(uid) {
     if (!res.ok) return;
 
     updatePasswordHud();
-    showScienceToast(res.element, res.status);
+    showScienceToast(res.element, res.status, res.wordInfo);
 
-    if (res.status !== 'mismatch') {
+    if (res.status === 'valid_word') {
       hideHintMessage();
-    }
-
-    if (res.status === 'progress' || res.status === 'ready') {
       sound.playCollectOk();
     } else {
-      sound.playCollectWarn();
+      sound.playClick();
     }
   });
 
@@ -318,7 +321,7 @@ function handleSubmitAnswer() {
     sound.playGateUnlock();
     cardManager.spawnCelebrationBurst(new THREE.Vector3(GATE_POS.x, 1.5, GATE_POS.z + 1.0));
     confetti2d.burst(95);
-    showHintMessage(`獲得第 ${res.keyEarned} 關魔法鑰匙！已解鎖傳送門，快走進大門吧！`, null);
+    showHintMessage(`「${res.wordInfo.word}」拼字成功！獲得第 ${res.keyEarned} 關魔法鑰匙，快走進傳送門吧！`, null);
     return;
   }
 
@@ -326,7 +329,7 @@ function handleSubmitAnswer() {
   if (res.failed) {
     failOverlay.classList.remove('hidden');
   } else {
-    showHintMessage(`密碼不正確！還剩下 ${res.attemptsLeft} 次提交機會，可按「退回」或「重置」調整元素。`, null);
+    showHintMessage(`這還不是有效的英文單字喔！還剩下 ${res.attemptsLeft} 次提交機會，可按「退回」或「重置」。`, null);
   }
 }
 
@@ -336,7 +339,7 @@ function triggerLevelClear() {
 
   clearedLevels.add(result.level.id);
   sound.playLevelClear();
-  sound.speakWord(result.level.targetWord);
+  sound.speakWord(result.solvedWordInfo.word);
   confetti2d.burst(115);
   btnEnterPortal.classList.add('hidden');
 
@@ -346,7 +349,7 @@ function triggerLevelClear() {
   }
 
   clearTitleEl.textContent = `第 ${result.level.id} 關通關！`;
-  clearWordBannerEl.textContent = `${result.level.targetWord}（${result.level.meaningZh}）`;
+  clearWordBannerEl.textContent = `${result.solvedWordInfo.word}（${result.solvedWordInfo.zh}）`;
   clearElementsListEl.innerHTML = result.usedElements
     .map(
       (el) => `
@@ -490,7 +493,7 @@ function openLevelModal() {
     const cls = ['level-option-btn'];
     if (isCurrent) cls.push('active');
     if (isCleared) cls.push('cleared');
-    const tag = isCleared ? '已通關' : isCurrent ? '挑戰中' : `${lvl.targetWord.length} 字母`;
+    const tag = isCleared ? '已取得鑰匙' : isCurrent ? '挑戰中' : lvl.title;
     return `
       <button type="button" class="${cls.join(' ')}" data-level-idx="${idx}">
         <div class="level-option-top">
@@ -538,7 +541,7 @@ btnNextLevel.addEventListener('click', () => {
 });
 
 btnSpeakWord.addEventListener('click', () => {
-  sound.speakWord(gameState.currentLevel.targetWord);
+  sound.speakWord(gameState.solvedWordInfo?.word || gameState.spelledString || 'chemistry');
 });
 
 btnSubmit.addEventListener('click', () => {

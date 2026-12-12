@@ -450,8 +450,8 @@ export function createRiddleSignTexture(level) {
   ctx.stroke();
 
   ctx.fillStyle = '#92400e';
-  ctx.font = '800 40px "Noto Sans TC", system-ui, sans-serif';
-  ctx.fillText(`密碼長度：${level.targetWord.length} 個英文字母`, 512, 402);
+  ctx.font = '800 36px "Noto Sans TC", system-ui, sans-serif';
+  ctx.fillText('至少 2 張元素卡 · 拼出任意英文單字！', 512, 402);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
