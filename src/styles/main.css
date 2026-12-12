@@ -94,6 +94,7 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
   padding: 5px 12px;
   border-radius: 999px;
   background: var(--surface-glass);
@@ -858,7 +859,7 @@ body,
   }
 
   .hud-top-left {
-    max-width: calc(100vw - 230px);
+    max-width: none;
   }
 
   .riddle-card {
@@ -866,7 +867,7 @@ body,
   }
 
   .hud-top-center {
-    top: max(94px, calc(env(safe-area-inset-top) + 82px));
+    top: max(96px, calc(env(safe-area-inset-top) + 84px));
     max-width: calc(100vw - 24px);
     width: calc(100vw - 24px);
   }

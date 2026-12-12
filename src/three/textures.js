@@ -82,6 +82,16 @@ export function loadPbrTextures(renderer) {
       map: loadTex('./textures/foliage_albedo.jpg', { repeat: [2, 2], srgb: true }),
       normalMap: loadTex('./textures/foliage_normal.jpg', { repeat: [2, 2], srgb: false }),
     },
+    banana: {
+      map: loadTex('./textures/banana_albedo.jpg', { repeat: [1, 1], srgb: true }),
+      normalMap: loadTex('./textures/banana_normal.jpg', { repeat: [1, 1], srgb: false }),
+      roughnessMap: loadTex('./textures/banana_roughness.jpg', { repeat: [1, 1], srgb: false }),
+    },
+    woodSign: {
+      map: loadTex('./textures/wood_sign_albedo.jpg', { repeat: [1.5, 1], srgb: true }),
+      normalMap: loadTex('./textures/wood_sign_normal.jpg', { repeat: [1.5, 1], srgb: false }),
+      roughnessMap: loadTex('./textures/wood_sign_roughness.jpg', { repeat: [1.5, 1], srgb: false }),
+    },
   };
 }
 

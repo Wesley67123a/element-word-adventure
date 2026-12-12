@@ -297,13 +297,14 @@ export function buildGateAndClueArea(scene, textures) {
   clueArea.add(signGroup);
 
   const signWoodMat = new THREE.MeshStandardMaterial({
-    map: textures.bark.map,
-    normalMap: textures.bark.normalMap,
-    color: '#a4683a',
-    roughness: 0.84,
+    map: textures.woodSign.map,
+    normalMap: textures.woodSign.normalMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughnessMap: textures.woodSign.roughnessMap,
+    roughness: 0.78,
   });
-  const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 2.2, 8), signWoodMat);
-  signPost.position.y = 1.1;
+  const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 2.05, 8), signWoodMat);
+  signPost.position.set(0, 1.02, -0.14);
   signPost.castShadow = true;
   signGroup.add(signPost);
 
@@ -333,18 +334,20 @@ export function buildGateAndClueArea(scene, textures) {
    */
   function buildBananaProp() {
     const g = new THREE.Group();
-    const bananaMat = new THREE.MeshPhysicalMaterial({
-      color: '#ffd93d',
-      roughness: 0.34,
+    const bananaMat = new THREE.MeshStandardMaterial({
+      map: textures.banana.map,
+      normalMap: textures.banana.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: textures.banana.roughnessMap,
+      roughness: 0.42,
       metalness: 0.04,
-      clearcoat: 0.45,
-      clearcoatRoughness: 0.25,
     });
     const tipMat = new THREE.MeshStandardMaterial({ color: '#4a2c11', roughness: 0.85 });
     const stemMat = new THREE.MeshStandardMaterial({ color: '#65a30d', roughness: 0.72 });
     const leafMat = new THREE.MeshStandardMaterial({
-      color: '#2ea043',
-      roughness: 0.55,
+      map: textures.foliage.map,
+      color: '#34a853',
+      roughness: 0.58,
       side: THREE.DoubleSide,
     });
 
@@ -358,20 +361,19 @@ export function buildGateAndClueArea(scene, textures) {
       g.add(leaf);
     }
 
-    // 5 sculpted curved bananas fanned out in a juicy bunch
+    // 5 sculpted curved bananas converging cleanly into a single top crown stem
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.0, 0),
-      new THREE.Vector3(0.45, 0.42, 0),
-      new THREE.Vector3(0.62, 1.08, 0),
-      new THREE.Vector3(0.22, 1.66, 0),
+      new THREE.Vector3(0.08, 0.04, 0),
+      new THREE.Vector3(0.54, 0.48, 0),
+      new THREE.Vector3(0.56, 1.12, 0),
+      new THREE.Vector3(0.0, 1.66, 0),
     ]);
     const tubeGeo = new THREE.TubeGeometry(curve, 20, 0.19, 12, false);
-    // Taper both ends smoothly
     const pos = tubeGeo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const ringIdx = Math.floor(i / 13);
       const t = ringIdx / 20;
-      const taper = Math.sin(t * Math.PI) * 0.72 + 0.32;
+      const taper = Math.sin(t * Math.PI) * 0.72 + 0.34;
       const center = curve.getPointAt(Math.min(1, t));
       pos.setXYZ(
         i,
@@ -388,29 +390,24 @@ export function buildGateAndClueArea(scene, textures) {
       mesh.castShadow = true;
       bWrap.add(mesh);
 
-      const botTip = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), tipMat);
-      botTip.position.set(0, 0.02, 0);
+      const botTip = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), tipMat);
+      botTip.position.set(0.08, 0.04, 0);
       bWrap.add(botTip);
 
-      const topStem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.24, 8), stemMat);
-      topStem.position.set(0.18, 1.72, 0);
-      topStem.rotation.z = 0.45;
-      bWrap.add(topStem);
-
-      bWrap.rotation.y = -0.85 + b * 0.42;
-      bWrap.rotation.z = -0.18;
-      bWrap.position.y = 0.12;
+      bWrap.rotation.y = -0.82 + b * 0.41;
+      bWrap.position.y = 0.08;
       g.add(bWrap);
     }
 
-    const crownStem = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.32, 10), stemMat);
-    crownStem.position.set(-0.08, 1.9, 0);
+    // Single connected green crown stalk right where all 5 bananas meet
+    const crownStem = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 0.34, 10), stemMat);
+    crownStem.position.set(0.0, 1.76, 0);
     g.add(crownStem);
 
     propAnchor.add(g);
     activePropAnim = (t) => {
-      g.rotation.y = Math.sin(t * 0.65) * 0.45;
-      g.position.y = Math.sin(t * 1.8) * 0.06;
+      g.rotation.y = Math.sin(t * 0.55) * 0.35;
+      g.position.y = Math.sin(t * 1.4) * 0.04;
     };
   }
 
