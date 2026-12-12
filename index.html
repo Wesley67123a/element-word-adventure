@@ -33,9 +33,11 @@
 
       <!-- 遊戲中 HUD 介面 -->
       <div id="hud" class="hud hidden">
-        <!-- 左上：關卡與謎語提醒 -->
+        <!-- 左上：關卡切換按鈕與反應積分 -->
         <div class="hud-top-left">
-          <div class="level-badge" id="level-badge">第 1 / 4 關</div>
+          <button type="button" class="level-badge level-switch-btn" id="level-badge" title="點擊自由切換關卡">
+            第 1 / 4 關 · 換關
+          </button>
           <div class="catalyst-badge" id="catalyst-badge">
             <span>反應元素：<strong id="catalyst-sym">未裝備</strong></span>
             <span class="catalyst-sep">·</span>
@@ -190,7 +192,7 @@
         </div>
       </div>
 
-      <!-- 單關通關元素科普彙整視窗 -->
+      <!-- 單關通關元素科普彙整視窗（過 1 關即獲得小獎品徽章，可領獎結束或繼續挑戰） -->
       <div class="overlay hidden" id="clear-overlay">
         <div class="modal-card clear-card">
           <div class="clear-word-row">
@@ -204,12 +206,27 @@
             </button>
           </div>
           <div class="solved-word-banner" id="clear-word-banner">BANANA（香蕉）</div>
+          <div class="prize-earned-pill" id="prize-earned-pill">
+            已獲得「化學探索徽章」— 可直接憑畫面領取小獎品，或繼續挑戰下一關！
+          </div>
           <p class="clear-subtitle">這關用到的化學元素小百科：</p>
           <div class="element-recap-list" id="clear-elements-list"></div>
           <div class="clear-footer">
-            <span class="countdown-text" id="clear-countdown">5 秒後自動前往下一關...</span>
-            <button type="button" class="primary-btn" id="btn-next-level">立刻前往下一關</button>
+            <button type="button" class="secondary-btn" id="btn-claim-prize">領獎結束（換下一位）</button>
+            <button type="button" class="primary-btn" id="btn-next-level">
+              挑戰下一關 <span id="clear-countdown" class="btn-countdown">(6)</span>
+            </button>
           </div>
+        </div>
+      </div>
+
+      <!-- 自由選關彈窗（不劇透英文答案，卡關可隨時換關） -->
+      <div class="overlay hidden" id="level-modal">
+        <div class="modal-card level-select-card">
+          <h2>選擇挑戰關卡</h2>
+          <p class="modal-lead">不用照順序，任何一關都能直接挑戰，過關即可獲得化學探索徽章！</p>
+          <div class="level-select-grid" id="level-select-grid"></div>
+          <button type="button" class="secondary-btn" id="btn-close-levels">返回遊戲</button>
         </div>
       </div>
 

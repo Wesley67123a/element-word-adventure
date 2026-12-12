@@ -2,6 +2,7 @@ import './styles/main.css';
 import * as THREE from 'three';
 
 import { GameState } from './game/gameState.js';
+import { LEVELS } from './game/levels.js';
 import { ELEMENTS, getElementInfo } from './game/elements.js';
 import { evaluateElementReaction } from './game/reactions.js';
 import { loadPbrTextures, createFairytaleEnvMap } from './three/textures.js';
@@ -43,6 +44,8 @@ const toastFactEl = document.getElementById('toast-fact');
 
 const startOverlay = document.getElementById('start-overlay');
 const clearOverlay = document.getElementById('clear-overlay');
+const levelModal = document.getElementById('level-modal');
+const levelSelectGrid = document.getElementById('level-select-grid');
 const victoryOverlay = document.getElementById('victory-overlay');
 
 const clearTitleEl = document.getElementById('clear-title');
@@ -59,6 +62,8 @@ const btnMute = document.getElementById('btn-mute');
 const btnQuality = document.getElementById('btn-quality');
 const qualityLabelEl = document.getElementById('quality-label');
 const btnNextLevel = document.getElementById('btn-next-level');
+const btnClaimPrize = document.getElementById('btn-claim-prize');
+const btnCloseLevels = document.getElementById('btn-close-levels');
 const btnSpeakWord = document.getElementById('btn-speak-word');
 const btnReplay = document.getElementById('btn-replay');
 
@@ -152,7 +157,7 @@ world.setGrassDensity(ultraQuality);
 // 3. PLAYER FIRST-PERSON RIG & SMOOTH INPUT STATE
 // =========================================================================
 const PLAYER_EYE_HEIGHT = 1.72;
-const MOVE_SPEED = 9.2;
+const MOVE_SPEED = 11.2;
 const playerPos = new THREE.Vector3(0, PLAYER_EYE_HEIGHT, 16.5);
 let playerYaw = 0; // 0 = looking directly north (-Z) toward the Magic Gate
 let playerPitch = 0.02;
@@ -165,6 +170,7 @@ let aimedEntry = null;
 let aimedMonster = null;
 let activeCatalyst = null;
 let reactionScore = 0;
+const clearedLevels = new Set();
 
 const keys = new Set();
 const joyState = { active: false, pointerId: null, dx: 0, dy: 0 };
@@ -194,7 +200,7 @@ function updatePasswordHud() {
   const slots = gameState.getDisplaySlots();
   const level = gameState.currentLevel;
 
-  levelBadgeEl.textContent = `第 ${level.id} / ${gameState.totalLevels} 關`;
+  levelBadgeEl.textContent = `第 ${level.id} / ${gameState.totalLevels} 關 · 換關`;
   riddleTextEl.textContent = `${level.riddle}（${level.targetWord.length} 字母）`;
 
   passwordPanelEl.classList.toggle('unlocked', gameState.gateUnlocked);
@@ -380,6 +386,7 @@ function triggerLevelClear() {
   const result = gameState.completeCurrentLevel();
   if (!result.ok) return;
 
+  clearedLevels.add(result.level.id);
   sound.playLevelClear();
   sound.speakWord(result.level.targetWord);
   confetti2d.burst(115);
@@ -411,7 +418,7 @@ function triggerLevelClear() {
   clearOverlay.classList.remove('hidden');
 
   let remaining = 6;
-  clearCountdownEl.textContent = `${remaining} 秒後自動前往下一關...`;
+  clearCountdownEl.textContent = `(${remaining})`;
   if (countdownInterval) clearInterval(countdownInterval);
   countdownInterval = setInterval(() => {
     remaining--;
@@ -420,7 +427,7 @@ function triggerLevelClear() {
       countdownInterval = null;
       goToNextLevel();
     } else {
-      clearCountdownEl.textContent = `${remaining} 秒後自動前往下一關...`;
+      clearCountdownEl.textContent = `(${remaining})`;
     }
   }, 1000);
 }
@@ -527,6 +534,56 @@ btnEnterPortal.addEventListener('click', () => {
   }
 });
 
+function openLevelModal() {
+  sound.playClick();
+  levelSelectGrid.innerHTML = LEVELS.map((lvl, idx) => {
+    const isCurrent = idx === gameState.levelIndex;
+    const isCleared = clearedLevels.has(lvl.id);
+    const cls = ['level-option-btn'];
+    if (isCurrent) cls.push('active');
+    if (isCleared) cls.push('cleared');
+    const tag = isCleared ? '已通關' : isCurrent ? '挑戰中' : `${lvl.targetWord.length} 字母`;
+    return `
+      <button type="button" class="${cls.join(' ')}" data-level-idx="${idx}">
+        <div class="level-option-top">
+          <span>第 ${lvl.id} 關</span>
+          <span>${tag}</span>
+        </div>
+        <div class="level-option-riddle">${lvl.riddle}</div>
+      </button>`;
+  }).join('');
+
+  levelSelectGrid.querySelectorAll('.level-option-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.getAttribute('data-level-idx'));
+      sound.playClick();
+      levelModal.classList.add('hidden');
+      setupLevelInScene(idx);
+    });
+  });
+
+  levelModal.classList.remove('hidden');
+}
+
+levelBadgeEl.addEventListener('click', () => {
+  if (!gameStarted) return;
+  openLevelModal();
+});
+
+btnCloseLevels.addEventListener('click', () => {
+  sound.playClick();
+  levelModal.classList.add('hidden');
+});
+
+btnClaimPrize.addEventListener('click', () => {
+  sound.playLevelClear();
+  if (countdownInterval) {
+    clearInterval(countdownInterval);
+    countdownInterval = null;
+  }
+  showVictoryScreen();
+});
+
 btnNextLevel.addEventListener('click', () => {
   sound.playClick();
   goToNextLevel();
@@ -538,6 +595,9 @@ btnSpeakWord.addEventListener('click', () => {
 
 btnReplay.addEventListener('click', () => {
   sound.playClick();
+  clearedLevels.clear();
+  activeCatalyst = null;
+  reactionScore = 0;
   gameState.restartGame();
   setupLevelInScene(0);
 });
@@ -617,7 +677,7 @@ canvas.addEventListener('pointermove', (e) => {
   lookState.lastY = e.clientY;
   lookState.movedDist += Math.hypot(dx, dy);
 
-  const sensitivity = e.pointerType === 'touch' ? 0.0046 : 0.0034;
+  const sensitivity = e.pointerType === 'touch' ? 0.0062 : 0.0036;
   playerYaw -= dx * sensitivity;
   playerPitch = Math.max(-0.55, Math.min(0.62, playerPitch - dy * sensitivity));
 });

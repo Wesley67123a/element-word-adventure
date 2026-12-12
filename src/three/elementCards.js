@@ -192,7 +192,7 @@ export class ElementCardManager {
 
       _dir.copy(_toCard).divideScalar(dist);
       const dot = _camDir.dot(_dir);
-      if (dot < 0.972) continue;
+      if (dot < 0.945) continue;
 
       const anglePenalty = (1 - dot) * 140;
       const score = anglePenalty + dist * 0.035;
