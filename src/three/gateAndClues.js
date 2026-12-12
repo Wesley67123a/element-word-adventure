@@ -35,8 +35,11 @@ export function buildGateAndClueArea(scene, textures) {
   });
 
   const goldTrimMat = new THREE.MeshStandardMaterial({
-    color: '#f5c542',
-    roughness: 0.24,
+    map: textures.brass.map,
+    normalMap: textures.brass.normalMap,
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    roughnessMap: textures.brass.roughnessMap,
+    roughness: 0.26,
     metalness: 0.88,
   });
 

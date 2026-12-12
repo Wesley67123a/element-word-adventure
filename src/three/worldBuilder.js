@@ -193,11 +193,12 @@ export function buildFairytaleWorld(scene, textures) {
   // Beveled hexagonal limestone stepping curb tiles flanking the path (chemistry benzene motif)
   const hexCurbGeo = createBeveledHexGeometry(0.42, 0.14, 0.045);
   const hexCurbMat = new THREE.MeshStandardMaterial({
-    color: '#e5dbc3',
-    normalMap: textures.stone.normalMap,
-    normalScale: new THREE.Vector2(0.35, 0.35),
+    map: textures.limestone.map,
+    normalMap: textures.limestone.normalMap,
+    normalScale: new THREE.Vector2(0.7, 0.7),
+    roughnessMap: textures.limestone.roughnessMap,
     roughness: 0.78,
-    metalness: 0.05,
+    metalness: 0.04,
   });
   for (let i = 0; i < 24; i++) {
     const z = 16.5 - i * 1.48;
@@ -216,13 +217,16 @@ export function buildFairytaleWorld(scene, textures) {
   const fenceWoodMat = new THREE.MeshStandardMaterial({
     map: textures.bark.map,
     normalMap: textures.bark.normalMap,
-    color: '#c49363',
-    roughness: 0.86,
+    roughnessMap: textures.bark.roughnessMap,
+    color: '#d8b490',
+    roughness: 0.88,
   });
   const fenceCapMat = new THREE.MeshStandardMaterial({
-    color: '#d9b566',
-    roughness: 0.35,
-    metalness: 0.65,
+    map: textures.brass.map,
+    normalMap: textures.brass.normalMap,
+    roughnessMap: textures.brass.roughnessMap,
+    roughness: 0.32,
+    metalness: 0.78,
   });
   const fenceCount = 64;
   const fenceRadius = 34.4;
@@ -263,15 +267,19 @@ export function buildFairytaleWorld(scene, textures) {
   // 5. 化學主題核心地標：巨型實驗室燒瓶燈塔、波耳原子軌道碑、3D 分子模型雕塑
   // =====================================================================
   const pedestalStoneMat = new THREE.MeshStandardMaterial({
-    map: textures.stone.map,
-    normalMap: textures.stone.normalMap,
+    map: textures.limestone.map,
+    normalMap: textures.limestone.normalMap,
     normalScale: new THREE.Vector2(0.95, 0.95),
-    roughness: 0.84,
+    roughnessMap: textures.limestone.roughnessMap,
+    roughness: 0.82,
     metalness: 0.04,
   });
   const brassMat = new THREE.MeshStandardMaterial({
-    color: '#e5b84b',
-    roughness: 0.24,
+    map: textures.brass.map,
+    normalMap: textures.brass.normalMap,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughnessMap: textures.brass.roughnessMap,
+    roughness: 0.25,
     metalness: 0.88,
   });
   const darkMetalMat = new THREE.MeshStandardMaterial({
@@ -328,12 +336,16 @@ export function buildFairytaleWorld(scene, textures) {
 
     // Glowing chemical solution inside Erlenmeyer flask
     const liquidMat = new THREE.MeshPhysicalMaterial({
+      map: textures.alchemyLiquid.map,
+      normalMap: textures.alchemyLiquid.normalMap,
+      normalScale: new THREE.Vector2(0.5, 0.5),
+      roughnessMap: textures.alchemyLiquid.roughnessMap,
       color: liquidColor,
       emissive: glowColor,
-      emissiveIntensity: 0.72,
-      roughness: 0.14,
-      metalness: 0.08,
-      clearcoat: 0.85,
+      emissiveIntensity: 0.58,
+      roughness: 0.16,
+      metalness: 0.06,
+      clearcoat: 0.88,
     });
     const liquidMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.86, 1.05, 24), liquidMat);
     liquidMesh.position.y = 1.94;
@@ -596,13 +608,17 @@ export function buildFairytaleWorld(scene, textures) {
 
     const theme = crystalThemes[i % crystalThemes.length];
     const cMat = new THREE.MeshPhysicalMaterial({
+      map: textures.crystal.map,
+      normalMap: textures.crystal.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: textures.crystal.roughnessMap,
       color: theme.color,
       emissive: theme.emissive,
-      emissiveIntensity: 0.28,
-      roughness: 0.14,
+      emissiveIntensity: 0.24,
+      roughness: 0.16,
       metalness: 0.12,
       clearcoat: 1.0,
-      iridescence: 0.72,
+      iridescence: 0.75,
     });
 
     const cluster = new THREE.Group();

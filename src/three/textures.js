@@ -29,9 +29,34 @@ export function loadPbrTextures(renderer) {
       roughnessMap: loadTex('./textures/cobble_roughness.jpg', { repeat: [2.2, 13], srgb: false }),
     },
     cobblePlaza: {
-      map: loadTex('./textures/cobble_albedo.jpg', { repeat: [4.2, 4.2], srgb: true }),
-      normalMap: loadTex('./textures/cobble_normal.jpg', { repeat: [4.2, 4.2], srgb: false }),
-      roughnessMap: loadTex('./textures/cobble_roughness.jpg', { repeat: [4.2, 4.2], srgb: false }),
+      map: loadTex('./textures/hex_plaza_albedo.jpg', { repeat: [2.6, 2.6], srgb: true }),
+      normalMap: loadTex('./textures/hex_plaza_normal.jpg', { repeat: [2.6, 2.6], srgb: false }),
+      roughnessMap: loadTex('./textures/hex_plaza_roughness.jpg', { repeat: [2.6, 2.6], srgb: false }),
+    },
+    limestone: {
+      map: loadTex('./textures/limestone_albedo.jpg', { repeat: [1.5, 1.5], srgb: true }),
+      normalMap: loadTex('./textures/limestone_normal.jpg', { repeat: [1.5, 1.5], srgb: false }),
+      roughnessMap: loadTex('./textures/limestone_roughness.jpg', { repeat: [1.5, 1.5], srgb: false }),
+    },
+    brass: {
+      map: loadTex('./textures/brass_albedo.jpg', { repeat: [2, 2], srgb: true }),
+      normalMap: loadTex('./textures/brass_normal.jpg', { repeat: [2, 2], srgb: false }),
+      roughnessMap: loadTex('./textures/brass_roughness.jpg', { repeat: [2, 2], srgb: false }),
+    },
+    crystal: {
+      map: loadTex('./textures/crystal_albedo.jpg', { repeat: [1.2, 1.2], srgb: true }),
+      normalMap: loadTex('./textures/crystal_normal.jpg', { repeat: [1.2, 1.2], srgb: false }),
+      roughnessMap: loadTex('./textures/crystal_roughness.jpg', { repeat: [1.2, 1.2], srgb: false }),
+    },
+    alchemyLiquid: {
+      map: loadTex('./textures/alchemy_liquid_albedo.jpg', { repeat: [2, 1.2], srgb: true }),
+      normalMap: loadTex('./textures/alchemy_liquid_normal.jpg', { repeat: [2, 1.2], srgb: false }),
+      roughnessMap: loadTex('./textures/alchemy_liquid_roughness.jpg', { repeat: [2, 1.2], srgb: false }),
+    },
+    cardFoil: {
+      map: loadTex('./textures/card_foil_albedo.jpg', { repeat: [1, 1], srgb: true }),
+      normalMap: loadTex('./textures/card_foil_normal.jpg', { repeat: [1, 1], srgb: false }),
+      roughnessMap: loadTex('./textures/card_foil_roughness.jpg', { repeat: [1, 1], srgb: false }),
     },
     stone: {
       map: loadTex('./textures/stone_albedo.jpg', { repeat: [1.5, 2.5], srgb: true }),
@@ -51,6 +76,7 @@ export function loadPbrTextures(renderer) {
     bark: {
       map: loadTex('./textures/bark_albedo.jpg', { repeat: [1.5, 2.5], srgb: true }),
       normalMap: loadTex('./textures/bark_normal.jpg', { repeat: [1.5, 2.5], srgb: false }),
+      roughnessMap: loadTex('./textures/bark_roughness.jpg', { repeat: [1.5, 2.5], srgb: false }),
     },
     foliage: {
       map: loadTex('./textures/foliage_albedo.jpg', { repeat: [2, 2], srgb: true }),

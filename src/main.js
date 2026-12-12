@@ -146,7 +146,8 @@ const gateArea = buildGateAndClueArea(scene, textures);
 const cardManager = new ElementCardManager(
   scene,
   Math.min(16, renderer.capabilities.getMaxAnisotropy()),
-  world.glowTex
+  world.glowTex,
+  textures
 );
 
 // =========================================================================

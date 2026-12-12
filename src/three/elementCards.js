@@ -6,10 +6,11 @@ import { createElementCardTexture } from './textures.js';
  * 管理場景中所有漂浮 3D 全息元素卡片、隔空弧線吸取動畫、星光拖尾與通關 3D 彩紙爆炸
  */
 export class ElementCardManager {
-  constructor(scene, maxAniso, glowTex) {
+  constructor(scene, maxAniso, glowTex, textures = null) {
     this.scene = scene;
     this.maxAniso = maxAniso;
     this.glowTex = glowTex;
+    this.textures = textures;
     this.cardTexCache = new Map();
     this.items = new Map(); // uid -> cardEntry
     this.flyingAnimations = [];
@@ -20,6 +21,9 @@ export class ElementCardManager {
 
     this.cardGeo = new THREE.BoxGeometry(1.52, 1.9, 0.09);
     this.rimMat = new THREE.MeshStandardMaterial({
+      map: textures?.brass?.map || null,
+      normalMap: textures?.brass?.normalMap || null,
+      roughnessMap: textures?.brass?.roughnessMap || null,
       color: '#f8d264',
       metalness: 0.88,
       roughness: 0.22,
@@ -62,17 +66,20 @@ export class ElementCardManager {
       root.position.set(cardData.x, 0, cardData.z);
       this.scene.add(root);
 
-      // Front & Back iridescent foil card material
+      // Front & Back iridescent foil card material with engraved Bohr orbital normal relief
       const faceMat = new THREE.MeshPhysicalMaterial({
         map: tex,
+        normalMap: this.textures?.cardFoil?.normalMap || null,
+        normalScale: new THREE.Vector2(0.28, 0.28),
+        roughnessMap: this.textures?.cardFoil?.roughnessMap || null,
         roughness: 0.18,
-        metalness: 0.14,
+        metalness: 0.16,
         clearcoat: 1.0,
         clearcoatRoughness: 0.12,
-        iridescence: 0.82,
+        iridescence: 0.86,
         iridescenceIOR: 1.4,
         emissive: new THREE.Color(info.color),
-        emissiveIntensity: 0.12,
+        emissiveIntensity: 0.08,
       });
 
       const materials = [

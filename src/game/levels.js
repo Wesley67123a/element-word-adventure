@@ -1,6 +1,7 @@
 /**
  * 四大童話化學解密關卡定義
- * 每一關皆不提前劇透英文答案，透過門旁 3D 線索雕塑與謎語木牌引導探索。
+ * 每一關皆配置 8–9 張元素卡，座標精心錯開所有建築焦點（大門、燒瓶燈塔、分子雕塑、波耳原子碑），
+ * 讓元素卡在清爽草地區域清晰獨立呈現。
  */
 export const LEVELS = [
   {
@@ -11,15 +12,17 @@ export const LEVELS = [
     riddle: '彎彎黃黃的水果，小猴子最愛吃！',
     propType: 'banana',
     required: ['Ba', 'Na', 'Na'],
-    distractors: ['O', 'K', 'He'],
-    themeSkyTint: '#fef9e7',
+    distractors: ['K', 'O', 'He', 'Cu', 'Mg', 'Al'],
     spawnSlots: [
-      { x: -11.5, z: 6.5 },
-      { x: 10.5, z: 4.0 },
-      { x: -16.5, z: -6.0 },
-      { x: 15.5, z: -8.5 },
-      { x: -7.5, z: -13.5 },
-      { x: 12.0, z: 14.5 },
+      { x: -10.5, z: 12.5 },
+      { x: 10.5, z: 12.5 },
+      { x: -13.0, z: 1.5 },
+      { x: 13.0, z: 1.5 },
+      { x: -11.5, z: -6.5 },
+      { x: 11.5, z: -6.5 },
+      { x: -17.0, z: 18.0 },
+      { x: 17.0, z: 18.0 },
+      { x: -24.5, z: 2.0 },
     ],
   },
   {
@@ -30,15 +33,17 @@ export const LEVELS = [
     riddle: '紅白條紋煎肉片，早餐配蛋超好吃！',
     propType: 'bacon',
     required: ['Ba', 'Co', 'N'],
-    distractors: ['C', 'H', 'Au'],
-    themeSkyTint: '#fff2e6',
+    distractors: ['C', 'H', 'Au', 'Fe', 'S', 'Cl'],
     spawnSlots: [
-      { x: -13.0, z: 9.0 },
-      { x: 13.5, z: 7.5 },
-      { x: -17.5, z: -4.5 },
-      { x: 17.0, z: -6.5 },
-      { x: -9.5, z: -14.0 },
-      { x: 8.5, z: -13.0 },
+      { x: -11.0, z: 13.0 },
+      { x: 11.0, z: 13.0 },
+      { x: -13.5, z: 2.0 },
+      { x: 13.5, z: 2.0 },
+      { x: -12.0, z: -7.0 },
+      { x: 12.0, z: -7.0 },
+      { x: -17.5, z: 17.5 },
+      { x: 17.5, z: 17.5 },
+      { x: 24.5, z: 2.0 },
     ],
   },
   {
@@ -49,14 +54,16 @@ export const LEVELS = [
     riddle: '愛心跳動與發芽，代表活著的力量！',
     propType: 'life',
     required: ['Li', 'Fe'],
-    distractors: ['Ne', 'O', 'Na'],
-    themeSkyTint: '#ecfdf5',
+    distractors: ['Ne', 'O', 'Na', 'P', 'Zn', 'Si'],
     spawnSlots: [
-      { x: -12.0, z: 5.5 },
-      { x: 12.5, z: 6.0 },
-      { x: -15.5, z: -9.0 },
-      { x: 14.5, z: -10.5 },
-      { x: 0.0, z: 15.0 },
+      { x: -10.5, z: 12.0 },
+      { x: 10.5, z: 12.0 },
+      { x: -13.5, z: 1.5 },
+      { x: 13.5, z: 1.5 },
+      { x: -11.5, z: -6.5 },
+      { x: 11.5, z: -6.5 },
+      { x: -16.5, z: 18.0 },
+      { x: 16.5, z: 18.0 },
     ],
   },
   {
@@ -67,14 +74,16 @@ export const LEVELS = [
     riddle: '喝飲料配小點心，悠閒休息的小店！',
     propType: 'cafe',
     required: ['Ca', 'Fe'],
-    distractors: ['C', 'Ba', 'He'],
-    themeSkyTint: '#fef3c7',
+    distractors: ['C', 'Ag', 'Ti', 'B', 'F', 'He'],
     spawnSlots: [
-      { x: -13.5, z: 7.0 },
-      { x: 11.5, z: 8.0 },
-      { x: -16.0, z: -7.5 },
-      { x: 16.0, z: -7.0 },
-      { x: -8.0, z: -14.5 },
+      { x: -11.0, z: 12.5 },
+      { x: 11.0, z: 12.5 },
+      { x: -13.0, z: 2.0 },
+      { x: 13.0, z: 2.0 },
+      { x: -11.5, z: -7.0 },
+      { x: 11.5, z: -7.0 },
+      { x: -17.0, z: 17.5 },
+      { x: 17.0, z: 17.5 },
     ],
   },
 ];
@@ -86,7 +95,6 @@ export function buildLevelCardList(level, rng = Math.random) {
   const symbols = [...level.required, ...level.distractors];
   const slots = [...level.spawnSlots];
 
-  // Fisher-Yates shuffle on slots so card positions feel fresh each round
   for (let i = slots.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [slots[i], slots[j]] = [slots[j], slots[i]];

@@ -18,7 +18,7 @@ test('all 4 levels have matching required elements and complete element encyclop
       assert.ok(info.fact.length > 5);
     }
   }
-  assert.equal(Object.keys(ELEMENTS).length, 14);
+  assert.equal(Object.keys(ELEMENTS).length, 26);
 });
 
 test('initial slots hide target word with question marks (no spoilers)', () => {
