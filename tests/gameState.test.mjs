@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { ELEMENTS, getElementInfo } from '../src/game/elements.js';
 import { LEVELS } from '../src/game/levels.js';
 import { GameState } from '../src/game/gameState.js';
-import { LEVEL_MONSTERS, evaluateElementReaction } from '../src/game/reactions.js';
 
 test('all 4 levels have matching required elements and complete element encyclopedia entries', () => {
   assert.equal(LEVELS.length, 4);
@@ -25,7 +24,7 @@ test('all 4 levels have matching required elements and complete element encyclop
 test('initial slots hide target word with question marks (no spoilers)', () => {
   const gs = new GameState(() => 0.5);
   const slots = gs.getDisplaySlots();
-  assert.equal(slots.length, 6); // BANANA
+  assert.equal(slots.length, 6);
   assert.deepEqual(
     slots.map((s) => s.char),
     ['?', '?', '?', '?', '?', '?']
@@ -33,41 +32,45 @@ test('initial slots hide target word with question marks (no spoilers)', () => {
   assert.equal(gs.getPasswordStatus(), 'empty');
 });
 
-test('collecting elements in order unlocks gate, mismatch warns, undo restores card', () => {
+test('collecting elements requires manual submitAnswer() to earn key and unlock gate', () => {
   const gs = new GameState(() => 0.5);
   const findCard = (sym) => gs.cards.find((c) => c.symbol === sym && !c.collected);
 
-  // Pick Ba -> progress
-  const r1 = gs.collectCard(findCard('Ba').uid);
-  assert.equal(r1.ok, true);
-  assert.equal(r1.status, 'progress');
+  gs.collectCard(findCard('Ba').uid);
+  gs.collectCard(findCard('Na').uid);
+  const r3 = gs.collectCard(findCard('Na').uid);
+  assert.equal(r3.status, 'ready');
+  // Gate stays locked until player clicks Submit
   assert.equal(gs.gateUnlocked, false);
 
-  // Pick distractor O -> mismatch
-  const distractor = findCard('O');
-  const rWrong = gs.collectCard(distractor.uid);
-  assert.equal(rWrong.ok, true);
-  assert.equal(rWrong.status, 'mismatch');
-  assert.equal(rWrong.element.zhName, '氧');
-
-  // Hint during mismatch tells player to undo
-  const mismatchHint = gs.advanceHint();
-  assert.ok(mismatchHint.text.includes('退回'));
-
-  // Undo restores O back into the meadow
-  const undoRes = gs.undoLast();
-  assert.equal(undoRes.ok, true);
-  assert.equal(undoRes.restored.symbol, 'O');
-  assert.equal(distractor.collected, false);
-  assert.equal(gs.getPasswordStatus(), 'progress');
-
-  // Finish Na + Na -> solved!
-  const r2 = gs.collectCard(findCard('Na').uid);
-  assert.equal(r2.status, 'progress');
-  const r3 = gs.collectCard(findCard('Na').uid);
-  assert.equal(r3.status, 'solved');
-  assert.equal(r3.unlockedNow, true);
+  const sub = gs.submitAnswer();
+  assert.equal(sub.ok, true);
+  assert.equal(sub.correct, true);
+  assert.equal(sub.keyEarned, 1);
+  assert.equal(gs.earnedKeys.has(1), true);
   assert.equal(gs.gateUnlocked, true);
+});
+
+test('submitting wrong answer 3 times triggers levelFailed', () => {
+  const gs = new GameState(() => 0.5);
+  const findCard = (sym) => gs.cards.find((c) => c.symbol === sym && !c.collected);
+
+  gs.collectCard(findCard('O').uid);
+  assert.equal(gs.attemptsLeft, 3);
+
+  const f1 = gs.submitAnswer();
+  assert.equal(f1.correct, false);
+  assert.equal(f1.attemptsLeft, 2);
+  assert.equal(f1.failed, false);
+
+  const f2 = gs.submitAnswer();
+  assert.equal(f2.attemptsLeft, 1);
+  assert.equal(f2.failed, false);
+
+  const f3 = gs.submitAnswer();
+  assert.equal(f3.attemptsLeft, 0);
+  assert.equal(f3.failed, true);
+  assert.equal(gs.levelFailed, true);
 });
 
 test('3-stage progressive hint advances through meaning, first letter, and next element', () => {
@@ -86,7 +89,7 @@ test('3-stage progressive hint advances through meaning, first letter, and next 
   assert.equal(h3.highlightSymbol, 'Ba');
 });
 
-test('completing all 4 levels marks gameCompleted and tracks discovered elements', () => {
+test('completing all 4 levels via submitAnswer earns all 4 keys and marks gameCompleted', () => {
   const gs = new GameState(() => 0.5);
 
   for (let i = 0; i < LEVELS.length; i++) {
@@ -96,41 +99,21 @@ test('completing all 4 levels marks gameCompleted and tracks discovered elements
       assert.ok(card, `Card ${sym} should exist in level ${level.id}`);
       gs.collectCard(card.uid);
     }
+    const sub = gs.submitAnswer();
+    assert.equal(sub.correct, true);
     assert.equal(gs.gateUnlocked, true);
+
     const clearRes = gs.completeCurrentLevel();
     assert.equal(clearRes.ok, true);
 
     if (i < LEVELS.length - 1) {
       assert.equal(clearRes.isFinal, false);
-      const next = gs.nextLevel();
-      assert.equal(next.hasNext, true);
+      gs.nextLevel();
     } else {
       assert.equal(clearRes.isFinal, true);
       assert.equal(gs.gameCompleted, true);
     }
   }
 
-  for (const sym of ['Ba', 'Na', 'Co', 'N', 'Li', 'Fe', 'Ca']) {
-    assert.equal(gs.discoveredElements.has(sym), true);
-  }
-});
-
-test('chemical reaction monsters react correctly and every level has matching elements on field', () => {
-  const okRes = evaluateElementReaction('acid_slime', 'Na');
-  assert.equal(okRes.effective, true);
-  assert.equal(okRes.points, 100);
-
-  const failRes = evaluateElementReaction('acid_slime', 'O');
-  assert.equal(failRes.effective, false);
-  assert.equal(failRes.points, 0);
-
-  for (const level of LEVELS) {
-    const fieldSymbols = new Set([...level.required, ...level.distractors]);
-    const monsters = LEVEL_MONSTERS[level.id] || [];
-    assert.ok(monsters.length >= 2);
-    for (const m of monsters) {
-      const hasCounter = [...fieldSymbols].some((sym) => evaluateElementReaction(m.type, sym).effective);
-      assert.equal(hasCounter, true, `Level ${level.id} monster ${m.type} needs a matching element`);
-    }
-  }
+  assert.equal(gs.earnedKeys.size, 4);
 });

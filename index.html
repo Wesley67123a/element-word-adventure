@@ -33,15 +33,15 @@
 
       <!-- 遊戲中 HUD 介面 -->
       <div id="hud" class="hud hidden">
-        <!-- 左上：關卡切換按鈕與反應積分 -->
+        <!-- 左上：關卡切換與機會／鑰匙狀態 -->
         <div class="hud-top-left">
           <button type="button" class="level-badge level-switch-btn" id="level-badge" title="點擊自由切換關卡">
             第 1 / 4 關 · 換關
           </button>
-          <div class="catalyst-badge" id="catalyst-badge">
-            <span>反應元素：<strong id="catalyst-sym">未裝備</strong></span>
+          <div class="catalyst-badge" id="status-badge">
+            <span>剩餘機會：<strong id="attempts-left">3 / 3</strong></span>
             <span class="catalyst-sep">·</span>
-            <span>積分 <strong id="reaction-score">0</strong></span>
+            <span>鑰匙 <strong id="keys-count">0 / 4</strong></span>
           </div>
           <div class="riddle-card" id="riddle-card">
             <svg class="ui-icon riddle-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -52,11 +52,14 @@
           </div>
         </div>
 
-        <!-- 正上方：神秘密碼槽（不提前劇透答案） -->
+        <!-- 正上方：神秘密碼槽 ＋ 提交按鈕（不提前劇透答案） -->
         <div class="hud-top-center">
           <div class="password-panel" id="password-panel">
             <div class="password-slots" id="password-slots" aria-live="polite"></div>
             <div class="collected-strip" id="collected-strip"></div>
+            <button type="button" class="submit-btn hidden" id="btn-submit">
+              提交密碼取得鑰匙
+            </button>
           </div>
           <div class="hint-banner hidden" id="hint-banner" role="status" aria-live="polite"></div>
         </div>
@@ -224,9 +227,23 @@
       <div class="overlay hidden" id="level-modal">
         <div class="modal-card level-select-card">
           <h2>選擇挑戰關卡</h2>
-          <p class="modal-lead">不用照順序，任何一關都能直接挑戰，過關即可獲得化學探索徽章！</p>
+          <p class="modal-lead">不用照順序，任何一關都能直接挑戰，過關即可獲得魔法鑰匙與徽章！</p>
           <div class="level-select-grid" id="level-select-grid"></div>
           <button type="button" class="secondary-btn" id="btn-close-levels">返回遊戲</button>
+        </div>
+      </div>
+
+      <!-- 3 次提交失敗彈窗 -->
+      <div class="overlay hidden" id="fail-overlay">
+        <div class="modal-card fail-card">
+          <h2>挑戰失敗！</h2>
+          <p class="modal-lead">
+            這關的 3 次提交機會已經用完了。別氣餒，觀察大門旁的線索道具與謎語木牌，再試一次或先換別關吧！
+          </p>
+          <div class="clear-footer">
+            <button type="button" class="secondary-btn" id="btn-fail-switch">切換其他關卡</button>
+            <button type="button" class="primary-btn" id="btn-retry-level">再試一次本關</button>
+          </div>
         </div>
       </div>
 

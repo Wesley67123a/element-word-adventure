@@ -4,13 +4,11 @@ import * as THREE from 'three';
 import { GameState } from './game/gameState.js';
 import { LEVELS } from './game/levels.js';
 import { ELEMENTS, getElementInfo } from './game/elements.js';
-import { evaluateElementReaction } from './game/reactions.js';
 import { loadPbrTextures, createFairytaleEnvMap } from './three/textures.js';
 import { createFairytaleSkyDome } from './three/shaders.js';
 import { buildFairytaleWorld, WALK_BOUNDARY, GATE_POS } from './three/worldBuilder.js';
 import { buildGateAndClueArea } from './three/gateAndClues.js';
 import { ElementCardManager } from './three/elementCards.js';
-import { MonsterManager } from './three/monsters.js';
 import { SoundEngine } from './audio/soundEngine.js';
 import { Confetti2DOverlay } from './ui/confetti2d.js';
 import { MiniRadar } from './ui/radar.js';
@@ -22,16 +20,16 @@ const canvas = document.getElementById('game-canvas');
 const confettiCanvas = document.getElementById('confetti-canvas');
 const hudEl = document.getElementById('hud');
 const levelBadgeEl = document.getElementById('level-badge');
-const catalystSymEl = document.getElementById('catalyst-sym');
-const reactionScoreEl = document.getElementById('reaction-score');
+const attemptsLeftEl = document.getElementById('attempts-left');
+const keysCountEl = document.getElementById('keys-count');
 const riddleTextEl = document.getElementById('riddle-text');
 const passwordPanelEl = document.getElementById('password-panel');
 const passwordSlotsEl = document.getElementById('password-slots');
 const collectedStripEl = document.getElementById('collected-strip');
+const btnSubmit = document.getElementById('btn-submit');
 const hintBannerEl = document.getElementById('hint-banner');
 const reticleRingEl = document.getElementById('reticle-ring');
 const lockPromptEl = document.getElementById('lock-prompt');
-const lockSymbolEl = document.getElementById('lock-symbol');
 const btnEnterPortal = document.getElementById('btn-enter-portal');
 
 const scienceToastEl = document.getElementById('science-toast');
@@ -46,6 +44,7 @@ const startOverlay = document.getElementById('start-overlay');
 const clearOverlay = document.getElementById('clear-overlay');
 const levelModal = document.getElementById('level-modal');
 const levelSelectGrid = document.getElementById('level-select-grid');
+const failOverlay = document.getElementById('fail-overlay');
 const victoryOverlay = document.getElementById('victory-overlay');
 
 const clearTitleEl = document.getElementById('clear-title');
@@ -64,6 +63,8 @@ const qualityLabelEl = document.getElementById('quality-label');
 const btnNextLevel = document.getElementById('btn-next-level');
 const btnClaimPrize = document.getElementById('btn-claim-prize');
 const btnCloseLevels = document.getElementById('btn-close-levels');
+const btnRetryLevel = document.getElementById('btn-retry-level');
+const btnFailSwitch = document.getElementById('btn-fail-switch');
 const btnSpeakWord = document.getElementById('btn-speak-word');
 const btnReplay = document.getElementById('btn-replay');
 
@@ -105,7 +106,6 @@ scene.fog = new THREE.FogExp2('#c8e8f8', 0.0068);
 
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 220);
 
-// Clear Key Light + Preserved Shadow Side
 const hemiLight = new THREE.HemisphereLight('#b6e3ff', '#4b7a42', 0.66);
 scene.add(hemiLight);
 
@@ -130,14 +130,11 @@ const fillLight = new THREE.DirectionalLight('#8cc8f5', 0.38);
 fillLight.position.set(-22, 16, -24);
 scene.add(fillLight);
 
-// PMREM Environment Map
 scene.environment = createFairytaleEnvMap(renderer);
 scene.environmentIntensity = 0.88;
 
-// Load AI + Procedural PBR Textures & Build World
 const textures = loadPbrTextures(renderer);
 
-// Sky Dome Shader with real-time drifting cloud texture
 const skyDome = createFairytaleSkyDome(sunDir, textures.skyClouds);
 scene.add(skyDome.mesh);
 
@@ -149,7 +146,6 @@ const cardManager = new ElementCardManager(
   world.glowTex,
   textures
 );
-const monsterManager = new MonsterManager(scene, world.glowTex, textures);
 qualityLabelEl.textContent = ultraQuality ? '高畫質' : '流暢';
 world.setGrassDensity(ultraQuality);
 
@@ -159,7 +155,7 @@ world.setGrassDensity(ultraQuality);
 const PLAYER_EYE_HEIGHT = 1.72;
 const MOVE_SPEED = 11.2;
 const playerPos = new THREE.Vector3(0, PLAYER_EYE_HEIGHT, 16.5);
-let playerYaw = 0; // 0 = looking directly north (-Z) toward the Magic Gate
+let playerYaw = 0;
 let playerPitch = 0.02;
 let walkBobTime = 0;
 
@@ -167,9 +163,6 @@ let gameStarted = false;
 let toastTimer = null;
 let countdownInterval = null;
 let aimedEntry = null;
-let aimedMonster = null;
-let activeCatalyst = null;
-let reactionScore = 0;
 const clearedLevels = new Set();
 
 const keys = new Set();
@@ -202,6 +195,8 @@ function updatePasswordHud() {
 
   levelBadgeEl.textContent = `第 ${level.id} / ${gameState.totalLevels} 關 · 換關`;
   riddleTextEl.textContent = `${level.riddle}（${level.targetWord.length} 字母）`;
+  attemptsLeftEl.textContent = `${gameState.attemptsLeft} / ${gameState.maxAttempts}`;
+  keysCountEl.textContent = `${gameState.earnedKeys.size} / ${gameState.totalLevels}`;
 
   passwordPanelEl.classList.toggle('unlocked', gameState.gateUnlocked);
   passwordSlotsEl.innerHTML = slots
@@ -225,6 +220,8 @@ function updatePasswordHud() {
       .join('');
   }
 
+  const canSubmit = gameState.collected.length > 0 && !gameState.gateUnlocked && !gameState.levelCleared && !gameState.levelFailed;
+  btnSubmit.classList.toggle('hidden', !canSubmit);
   btnEnterPortal.classList.toggle('hidden', !gameState.gateUnlocked || gameState.levelCleared);
   gateArea.updateMarquee(slots, level.id, gameState.gateUnlocked);
 }
@@ -238,9 +235,9 @@ function showScienceToast(elementInfo, status) {
   toastFactEl.textContent = elementInfo.fact;
 
   scienceToastEl.classList.remove('hidden', 'ok', 'warn');
-  if (status === 'solved') {
+  if (status === 'ready') {
     scienceToastEl.classList.add('ok');
-    toastStatusEl.textContent = '密碼解開！大門已開啟';
+    toastStatusEl.textContent = '字母拼齊了！請按「提交密碼」';
   } else if (status === 'progress') {
     scienceToastEl.classList.add('ok');
     toastStatusEl.textContent = '密碼正確前進中';
@@ -266,41 +263,6 @@ function hideHintMessage() {
   cardManager.setHintedSymbol(null);
 }
 
-function updateCatalystHud() {
-  if (activeCatalyst) {
-    const info = getElementInfo(activeCatalyst);
-    catalystSymEl.textContent = `${activeCatalyst} ${info?.zhName || ''}`;
-  } else {
-    catalystSymEl.textContent = '未裝備';
-  }
-  reactionScoreEl.textContent = String(reactionScore);
-}
-
-function showReactionToast(result) {
-  const el = result.element;
-  if (el) {
-    toastBadgeEl.style.background = `linear-gradient(145deg, ${el.color}, ${el.bgDark})`;
-    toastNumEl.textContent = String(el.number);
-    toastSymEl.textContent = el.symbol;
-    toastNameEl.textContent = result.title;
-  }
-  toastFactEl.textContent = result.message;
-
-  scienceToastEl.classList.remove('hidden', 'ok', 'warn');
-  if (result.effective) {
-    scienceToastEl.classList.add('ok');
-    toastStatusEl.textContent = `反應成功 +${result.points} 分`;
-  } else {
-    scienceToastEl.classList.add('warn');
-    toastStatusEl.textContent = '換別的元素試試看';
-  }
-
-  if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    scienceToastEl.classList.add('hidden');
-  }, 6800);
-}
-
 function setupLevelInScene(levelIndex) {
   if (countdownInterval) {
     clearInterval(countdownInterval);
@@ -310,38 +272,29 @@ function setupLevelInScene(levelIndex) {
   gateArea.resetDoorsImmediate();
   gateArea.setLevelClue(level);
   cardManager.spawnCards(gameState.cards);
-  monsterManager.spawnForLevel(level.id);
   resetPlayerPosition();
   hideHintMessage();
   scienceToastEl.classList.add('hidden');
   clearOverlay.classList.add('hidden');
+  failOverlay.classList.add('hidden');
   victoryOverlay.classList.add('hidden');
   updatePasswordHud();
-  updateCatalystHud();
 }
 
 function attemptPullCard(uid) {
-  if (!gameStarted || gameState.gateUnlocked || gameState.levelCleared) return false;
+  if (!gameStarted || gameState.gateUnlocked || gameState.levelCleared || gameState.levelFailed) return false;
   const started = cardManager.launchTelekineticPull(uid, camera, (entry) => {
-    activeCatalyst = entry.symbol;
-    updateCatalystHud();
-
     const res = gameState.collectCard(entry.uid);
     if (!res.ok) return;
 
     updatePasswordHud();
     showScienceToast(res.element, res.status);
 
-    // Clear Stage-3 hint once the right symbol was grabbed
     if (res.status !== 'mismatch') {
       hideHintMessage();
     }
 
-    if (res.unlockedNow) {
-      sound.playGateUnlock();
-      cardManager.spawnCelebrationBurst(new THREE.Vector3(GATE_POS.x, 1.5, GATE_POS.z + 1.0));
-      confetti2d.burst(95);
-    } else if (res.status === 'progress') {
+    if (res.status === 'progress' || res.status === 'ready') {
       sound.playCollectOk();
     } else {
       sound.playCollectWarn();
@@ -354,32 +307,27 @@ function attemptPullCard(uid) {
   return started;
 }
 
-function attemptAttackMonster(monsterUid) {
-  if (!gameStarted || gameState.levelCleared) return false;
-  if (!activeCatalyst) {
-    sound.playCollectWarn();
-    showHintMessage('請先隔空吸取一張元素卡，就能對怪獸發射化學反應！', null);
-    return false;
+function handleSubmitAnswer() {
+  if (!gameStarted || gameState.gateUnlocked || gameState.levelCleared || gameState.levelFailed) return;
+  const res = gameState.submitAnswer();
+  if (!res.ok) return;
+
+  updatePasswordHud();
+
+  if (res.correct) {
+    sound.playGateUnlock();
+    cardManager.spawnCelebrationBurst(new THREE.Vector3(GATE_POS.x, 1.5, GATE_POS.z + 1.0));
+    confetti2d.burst(95);
+    showHintMessage(`獲得第 ${res.keyEarned} 關魔法鑰匙！已解鎖傳送門，快走進大門吧！`, null);
+    return;
   }
 
-  const fired = monsterManager.launchReactionOrb(monsterUid, activeCatalyst, camera, (monster, sym) => {
-    const res = evaluateElementReaction(monster.type, sym);
-    showReactionToast(res);
-    if (res.effective) {
-      reactionScore += res.points;
-      updateCatalystHud();
-      monsterManager.markDefeated(monster.uid, res.element.accent);
-      sound.playCollectOk();
-      confetti2d.burst(42);
-    } else {
-      sound.playCollectWarn();
-    }
-  });
-
-  if (fired) {
-    sound.playPull();
+  sound.playCollectWarn();
+  if (res.failed) {
+    failOverlay.classList.remove('hidden');
+  } else {
+    showHintMessage(`密碼不正確！還剩下 ${res.attemptsLeft} 次提交機會，可按「退回」或「重置」調整元素。`, null);
   }
-  return fired;
 }
 
 function triggerLevelClear() {
@@ -593,11 +541,24 @@ btnSpeakWord.addEventListener('click', () => {
   sound.speakWord(gameState.currentLevel.targetWord);
 });
 
+btnSubmit.addEventListener('click', () => {
+  handleSubmitAnswer();
+});
+
+btnRetryLevel.addEventListener('click', () => {
+  sound.playClick();
+  failOverlay.classList.add('hidden');
+  setupLevelInScene(gameState.levelIndex);
+});
+
+btnFailSwitch.addEventListener('click', () => {
+  failOverlay.classList.add('hidden');
+  openLevelModal();
+});
+
 btnReplay.addEventListener('click', () => {
   sound.playClick();
   clearedLevels.clear();
-  activeCatalyst = null;
-  reactionScore = 0;
   gameState.restartGame();
   setupLevelInScene(0);
 });
@@ -691,7 +652,7 @@ const endLookPointer = (e) => {
 
   if (!wasTap || !gameStarted || gameState.levelCleared) return;
 
-  // 1. Direct click/tap raycast onto any visible 3D element card or monster
+  // 1. Direct click/tap raycast onto any visible 3D element card
   const ndc = new THREE.Vector2(
     (e.clientX / window.innerWidth) * 2 - 1,
     -(e.clientY / window.innerHeight) * 2 + 1
@@ -702,19 +663,10 @@ const endLookPointer = (e) => {
     attemptPullCard(cardHits[0].object.userData.cardUid);
     return;
   }
-  const monsterHits = raycaster.intersectObjects(monsterManager.getActiveMeshes(), false);
-  if (monsterHits.length > 0 && monsterHits[0].object.userData.monsterUid) {
-    attemptAttackMonster(monsterHits[0].object.userData.monsterUid);
-    return;
-  }
 
-  // 2. Tap anywhere on right half of screen to pull reticle-locked card or react with monster
-  if (e.clientX >= window.innerWidth * 0.42) {
-    if (aimedEntry) {
-      attemptPullCard(aimedEntry.uid);
-    } else if (aimedMonster) {
-      attemptAttackMonster(aimedMonster.uid);
-    }
+  // 2. Tap anywhere on right half of screen to pull reticle-locked card
+  if (e.clientX >= window.innerWidth * 0.42 && aimedEntry) {
+    attemptPullCard(aimedEntry.uid);
   }
 };
 canvas.addEventListener('pointerup', endLookPointer);
@@ -743,8 +695,6 @@ window.addEventListener('keydown', (e) => {
     }
     if (aimedEntry) {
       attemptPullCard(aimedEntry.uid);
-    } else if (aimedMonster) {
-      attemptAttackMonster(aimedMonster.uid);
     }
   } else if (e.code === 'KeyH') {
     btnHint.click();
@@ -842,35 +792,25 @@ function animate() {
   world.update(elapsed, dt);
   gateArea.update(elapsed, dt);
   cardManager.update(elapsed, dt, camera.position);
-  monsterManager.update(elapsed, dt, camera.position);
   confetti2d.update(dt);
 
   if (!gameStarted) {
-    // Scenic gentle camera showcase panning slightly over the fairytale meadow & gate on title screen
     camera.position.set(Math.sin(elapsed * 0.22) * 3.8, 3.1, 13.5);
     camera.lookAt(1.2, 3.2, -19.0);
   } else {
     updatePlayerMovement(dt);
 
-    // Check center reticle lock-on target (cards or reaction monsters)
-    if (!gameState.gateUnlocked && !gameState.levelCleared) {
+    if (!gameState.gateUnlocked && !gameState.levelCleared && !gameState.levelFailed) {
       aimedEntry = cardManager.findAimedCard(camera);
     } else {
       aimedEntry = null;
       cardManager.lockedUid = null;
     }
-    aimedMonster = !aimedEntry && !gameState.levelCleared ? monsterManager.findAimedMonster(camera) : null;
 
     if (aimedEntry) {
       reticleRingEl.classList.add('locked');
       lockPromptEl.classList.remove('hidden');
       lockPromptEl.innerHTML = `輕點右半區吸取 <strong>${aimedEntry.symbol} ${aimedEntry.info.zhName}</strong>`;
-    } else if (aimedMonster) {
-      reticleRingEl.classList.add('locked');
-      lockPromptEl.classList.remove('hidden');
-      lockPromptEl.innerHTML = activeCatalyst
-        ? `發射 <strong>${activeCatalyst}</strong> 反應打敗 <strong>${aimedMonster.info.name}</strong>`
-        : `先吸取元素再對 <strong>${aimedMonster.info.name}</strong> 發動反應`;
     } else {
       reticleRingEl.classList.remove('locked');
       lockPromptEl.classList.add('hidden');

@@ -51,25 +51,23 @@ export function createFairytaleSkyDome(sunDirection, cloudTex = null) {
         sky += uSunColor * halo;
         sky = mix(sky, vec3(1.0, 0.99, 0.92), disc);
 
-        // Real-time drifting dual-layer cloud texture mapped seamlessly across sky dome
+        // Seamless planar-projected drifting clouds (zero atan wrap seam)
         if (dir.y > 0.02) {
-          float azimuth = atan(dir.z, dir.x) / 6.2831853 + 0.5;
-          float lat = clamp(dir.y, 0.0, 1.0);
+          vec2 cloudUV = dir.xz / (dir.y + 0.32) * 0.34;
+          vec2 uv1 = cloudUV + vec2(uTime * 0.012, uTime * 0.004);
+          vec2 uv2 = cloudUV * 1.65 - vec2(uTime * 0.007, -uTime * 0.003) + vec2(0.37, 0.19);
 
-          vec2 uv1 = vec2(azimuth * 1.5 + uTime * 0.014, lat * 1.1 + uTime * 0.002);
-          vec2 uv2 = vec2(azimuth * 2.2 - uTime * 0.007, lat * 1.5 + 0.25);
+          float d1 = texture2D(uCloudTex, uv1).r;
+          float d2 = texture2D(uCloudTex, uv2).r;
 
-          vec3 cSample1 = texture2D(uCloudTex, uv1).rgb;
-          vec3 cSample2 = texture2D(uCloudTex, uv2).rgb;
+          float density = clamp(d1 * 0.70 + d2 * 0.38, 0.0, 1.0);
+          float cloudMask = smoothstep(0.22, 0.80, density);
+          cloudMask *= smoothstep(0.02, 0.20, dir.y) * (1.0 - smoothstep(0.76, 0.99, dir.y) * 0.35);
 
-          float density = clamp(cSample1.r * 0.72 + cSample2.r * 0.42, 0.0, 1.0);
-          float cloudMask = smoothstep(0.18, 0.78, density);
-          cloudMask *= smoothstep(0.02, 0.22, dir.y) * (1.0 - smoothstep(0.78, 0.99, dir.y) * 0.35);
-
-          vec3 cloudShadow = mix(vec3(0.80, 0.90, 0.99), vec3(0.95, 0.94, 0.90), pow(sunCos, 2.0));
-          vec3 cloudBright = mix(vec3(1.0, 0.99, 0.97), vec3(1.0, 0.95, 0.80), pow(sunCos, 3.0));
-          vec3 cloudCol = mix(cloudShadow, cloudBright, clamp(cSample1.g + sunCos * 0.28, 0.0, 1.0));
-          sky = mix(sky, cloudCol, cloudMask * 0.90);
+          vec3 cloudShadow = mix(vec3(0.84, 0.92, 0.99), vec3(0.96, 0.94, 0.91), pow(sunCos, 2.0));
+          vec3 cloudBright = mix(vec3(1.0, 0.99, 0.98), vec3(1.0, 0.95, 0.82), pow(sunCos, 3.0));
+          vec3 cloudCol = mix(cloudShadow, cloudBright, clamp(d1 * 0.85 + sunCos * 0.25, 0.0, 1.0));
+          sky = mix(sky, cloudCol, cloudMask * 0.86);
         }
 
         // Soft warm horizon mist

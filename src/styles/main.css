@@ -238,6 +238,30 @@ body,
   border: 1px solid rgba(255, 255, 255, 0.32);
 }
 
+.submit-btn {
+  pointer-events: auto;
+  margin-top: 2px;
+  padding: 7px 20px;
+  border-radius: 999px;
+  border: 1.5px solid #fde68a;
+  background: linear-gradient(135deg, #059669, #10b981);
+  color: #ffffff;
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.42);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.submit-btn:hover {
+  transform: translateY(-1px) scale(1.03);
+}
+
+.submit-btn:active {
+  transform: scale(0.96);
+}
+
 .hint-banner {
   padding: 8px 16px;
   border-radius: 14px;

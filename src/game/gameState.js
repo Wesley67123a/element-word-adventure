@@ -2,7 +2,7 @@ import { LEVELS, buildLevelCardList } from './levels.js';
 import { getElementInfo } from './elements.js';
 
 /**
- * 純遊戲狀態與解密邏輯引擎（可獨立於 Three.js 進行單元測試）
+ * 純遊戲狀態與解密邏輯引擎（支援收集選字 → 按「提交」驗證 → 獲得 Key 解鎖下一關 → 失敗 3 次輸掉）
  */
 export class GameState {
   constructor(rng = Math.random) {
@@ -11,10 +11,14 @@ export class GameState {
     this.cards = [];
     this.collected = []; // Array of { uid, symbol }
     this.hintStage = 0; // 0: none, 1: zh meaning, 2: first letter, 3: next element symbol
+    this.maxAttempts = 3;
+    this.attemptsLeft = this.maxAttempts;
+    this.levelFailed = false;
     this.gateUnlocked = false;
     this.levelCleared = false;
     this.gameCompleted = false;
     this.discoveredElements = new Set();
+    this.earnedKeys = new Set();
     this.loadLevel(0);
   }
 
@@ -39,6 +43,8 @@ export class GameState {
     this.cards = buildLevelCardList(this.currentLevel, this.rng);
     this.collected = [];
     this.hintStage = 0;
+    this.attemptsLeft = this.maxAttempts;
+    this.levelFailed = false;
     this.gateUnlocked = false;
     this.levelCleared = false;
     return this.currentLevel;
@@ -50,6 +56,8 @@ export class GameState {
     }
     this.collected = [];
     this.hintStage = 0;
+    this.attemptsLeft = this.maxAttempts;
+    this.levelFailed = false;
     this.gateUnlocked = false;
     this.levelCleared = false;
   }
@@ -57,17 +65,18 @@ export class GameState {
   restartGame() {
     this.gameCompleted = false;
     this.discoveredElements.clear();
+    this.earnedKeys.clear();
     this.loadLevel(0);
   }
 
   /**
    * 評估目前拼字相對於目標密碼的狀態
-   * @returns {'empty' | 'progress' | 'solved' | 'mismatch'}
+   * @returns {'empty' | 'progress' | 'ready' | 'mismatch'}
    */
   getPasswordStatus() {
     const spelled = this.spelledString;
     if (!spelled) return 'empty';
-    if (spelled === this.targetWord) return 'solved';
+    if (spelled === this.targetWord) return 'ready';
     if (this.targetWord.startsWith(spelled)) return 'progress';
     return 'mismatch';
   }
@@ -117,11 +126,11 @@ export class GameState {
   }
 
   /**
-   * 收集一張元素卡片
+   * 收集一張元素卡片（不自動開門，需按「提交」確認）
    */
   collectCard(uid) {
-    if (this.gateUnlocked || this.levelCleared) {
-      return { ok: false, reason: 'already_unlocked' };
+    if (this.gateUnlocked || this.levelCleared || this.levelFailed) {
+      return { ok: false, reason: 'locked_state' };
     }
     const card = this.cards.find((c) => c.uid === uid && !c.collected);
     if (!card) {
@@ -133,18 +142,45 @@ export class GameState {
     this.discoveredElements.add(card.symbol);
 
     const status = this.getPasswordStatus();
-    let unlockedNow = false;
-    if (status === 'solved') {
-      this.gateUnlocked = true;
-      unlockedNow = true;
-    }
-
     return {
       ok: true,
       card,
       element: getElementInfo(card.symbol),
       status,
-      unlockedNow,
+    };
+  }
+
+  /**
+   * 提交目前拼出的密碼：
+   * - 正確：獲得本關魔法鑰匙 (Key)，開啟大門並解鎖下一關
+   * - 錯誤：扣除 1 次機會（共 3 次），歸零則本關失敗
+   */
+  submitAnswer() {
+    if (this.gateUnlocked || this.levelCleared || this.levelFailed || this.collected.length === 0) {
+      return { ok: false, reason: 'cannot_submit' };
+    }
+
+    if (this.spelledString === this.targetWord) {
+      this.gateUnlocked = true;
+      this.earnedKeys.add(this.currentLevel.id);
+      return {
+        ok: true,
+        correct: true,
+        keyEarned: this.currentLevel.id,
+        totalKeys: this.earnedKeys.size,
+      };
+    }
+
+    this.attemptsLeft = Math.max(0, this.attemptsLeft - 1);
+    if (this.attemptsLeft === 0) {
+      this.levelFailed = true;
+    }
+
+    return {
+      ok: true,
+      correct: false,
+      attemptsLeft: this.attemptsLeft,
+      failed: this.levelFailed,
     };
   }
 
@@ -152,7 +188,7 @@ export class GameState {
    * 退回最後收集的元素卡片
    */
   undoLast() {
-    if (this.collected.length === 0 || this.levelCleared) {
+    if (this.collected.length === 0 || this.levelCleared || this.gateUnlocked || this.levelFailed) {
       return { ok: false };
     }
     const popped = this.collected.pop();
@@ -160,7 +196,6 @@ export class GameState {
     if (card) {
       card.collected = false;
     }
-    this.gateUnlocked = this.getPasswordStatus() === 'solved';
     return { ok: true, restored: popped, card };
   }
 
@@ -219,7 +254,7 @@ export class GameState {
     if (!nextSymbol) {
       return {
         stage: 3,
-        text: '大門已經解鎖了！快走進發光的傳送門吧！',
+        text: '字母已經拼齊了！快按下「提交密碼」獲得魔法鑰匙開門吧！',
         highlightSymbol: null,
       };
     }
@@ -244,7 +279,6 @@ export class GameState {
       this.gameCompleted = true;
     }
 
-    // 彙整本關唯一使用到的元素
     const uniqueSymbols = [...new Set(this.currentLevel.required)];
     const usedElements = uniqueSymbols.map((sym) => getElementInfo(sym)).filter(Boolean);
 

@@ -113,15 +113,21 @@ export function buildFairytaleWorld(scene, textures) {
   meadow.receiveShadow = true;
   worldGroup.add(meadow);
 
-  // 2. 遠方連綿綠丘（推遠至半徑 62+ 之外，絕不穿模掩埋外圍樹幹）
+  // 2. 遠方連綿綠丘（套用山丘專屬 Albedo + Normal PBR 貼圖，提升遠景質感）
   const hillMatNear = new THREE.MeshStandardMaterial({
-    color: '#5ca05b',
-    roughness: 0.94,
+    map: textures.hill.map,
+    normalMap: textures.hill.normalMap,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    color: '#d8edd4',
+    roughness: 0.92,
     metalness: 0.0,
   });
   const hillMatFar = new THREE.MeshStandardMaterial({
-    color: '#76b09a',
-    roughness: 0.96,
+    map: textures.hill.map,
+    normalMap: textures.hill.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    color: '#cbe8de',
+    roughness: 0.95,
     metalness: 0.0,
   });
 
