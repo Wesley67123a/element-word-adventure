@@ -290,10 +290,10 @@ export function buildGateAndClueArea(scene, textures) {
   propAnchor.position.set(0, 1.72, 0);
   clueArea.add(propAnchor);
 
-  // Wooden Riddle Signpost right beside pedestal
+  // Wooden Riddle Signpost cleanly beside pedestal (no overlap)
   const signGroup = new THREE.Group();
-  signGroup.position.set(-2.25, 0, 1.1);
-  signGroup.rotation.y = 0.18;
+  signGroup.position.set(-2.95, 0, 0.95);
+  signGroup.rotation.y = 0.24;
   clueArea.add(signGroup);
 
   const signWoodMat = new THREE.MeshStandardMaterial({

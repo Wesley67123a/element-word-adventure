@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { ELEMENTS, getElementInfo } from '../src/game/elements.js';
 import { LEVELS } from '../src/game/levels.js';
 import { GameState } from '../src/game/gameState.js';
+import { LEVEL_MONSTERS, evaluateElementReaction } from '../src/game/reactions.js';
 
 test('all 4 levels have matching required elements and complete element encyclopedia entries', () => {
   assert.equal(LEVELS.length, 4);
@@ -111,5 +112,25 @@ test('completing all 4 levels marks gameCompleted and tracks discovered elements
 
   for (const sym of ['Ba', 'Na', 'Co', 'N', 'Li', 'Fe', 'Ca']) {
     assert.equal(gs.discoveredElements.has(sym), true);
+  }
+});
+
+test('chemical reaction monsters react correctly and every level has matching elements on field', () => {
+  const okRes = evaluateElementReaction('acid_slime', 'Na');
+  assert.equal(okRes.effective, true);
+  assert.equal(okRes.points, 100);
+
+  const failRes = evaluateElementReaction('acid_slime', 'O');
+  assert.equal(failRes.effective, false);
+  assert.equal(failRes.points, 0);
+
+  for (const level of LEVELS) {
+    const fieldSymbols = new Set([...level.required, ...level.distractors]);
+    const monsters = LEVEL_MONSTERS[level.id] || [];
+    assert.ok(monsters.length >= 2);
+    for (const m of monsters) {
+      const hasCounter = [...fieldSymbols].some((sym) => evaluateElementReaction(m.type, sym).effective);
+      assert.equal(hasCounter, true, `Level ${level.id} monster ${m.type} needs a matching element`);
+    }
   }
 });

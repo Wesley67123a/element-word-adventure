@@ -89,6 +89,32 @@ body,
   box-shadow: var(--shadow-soft);
 }
 
+.catalyst-badge {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--surface-glass);
+  backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: var(--shadow-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.catalyst-badge strong {
+  color: #fde047;
+  font-family: var(--font-display);
+}
+
+.catalyst-sep {
+  opacity: 0.5;
+}
+
 .riddle-card {
   display: flex;
   align-items: flex-start;
@@ -832,12 +858,23 @@ body,
   }
 
   .hud-top-left {
-    max-width: 190px;
+    max-width: 170px;
+  }
+
+  .riddle-card {
+    display: none;
   }
 
   .hud-top-center {
-    top: max(70px, calc(env(safe-area-inset-top) + 58px));
+    top: max(60px, calc(env(safe-area-inset-top) + 48px));
     max-width: calc(100vw - 24px);
+    width: calc(100vw - 24px);
+  }
+
+  .hint-banner {
+    max-width: min(360px, calc(100vw - 28px));
+    font-size: 0.84rem;
+    padding: 7px 12px;
   }
 
   .slot-tile {
