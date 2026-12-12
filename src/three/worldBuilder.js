@@ -5,9 +5,6 @@ export const WORLD_RADIUS = 36;
 export const WALK_BOUNDARY = 32.5;
 export const GATE_POS = new THREE.Vector3(0, 0, -22.5);
 
-/**
- * 簡易決定性偽亂數（讓森林、蘑菇、花叢佈局每次載入皆完美協調不重疊）
- */
 function mulberry32(seed) {
   let a = seed;
   return function () {
@@ -19,61 +16,120 @@ function mulberry32(seed) {
   };
 }
 
-/**
- * 檢查是否位於鵝卵石主幹道或大門廣場禁區
- */
 function isNearPathOrGate(x, z, pad = 0) {
-  // Center cobblestone path from z = 22 to z = -23
-  if (Math.abs(x) < 3.6 + pad && z > -26 - pad && z < 23 + pad) return true;
-  // Circular plaza around gate and clue pedestal
+  if (Math.abs(x) < 4.0 + pad && z > -26 - pad && z < 23 + pad) return true;
   const dx = x - GATE_POS.x;
   const dz = z - (GATE_POS.z + 3.2);
-  if (dx * dx + dz * dz < (9.2 + pad) ** 2) return true;
-  // Player spawn clearing
-  if (x * x + (z - 16) * (z - 16) < (4.8 + pad) ** 2) return true;
+  if (dx * dx + dz * dz < (9.6 + pad) ** 2) return true;
+  if (x * x + (z - 15) * (z - 15) < (5.2 + pad) ** 2) return true;
   return false;
 }
 
 /**
- * 建立整個童話風格 3D 大地圖（半徑 36+ 單位草地、連綿綠丘、鵝卵石路、木圍欄、樹林、蘑菇、石塊、花叢、動態草、蝴蝶與陽光微粒）
+ * 產生柔和接觸陰影 / 環境光遮蔽貼圖（強化地面接觸層次）
+ */
+function createContactShadowTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
+  g.addColorStop(0, 'rgba(12, 28, 24, 0.58)');
+  g.addColorStop(0.55, 'rgba(16, 36, 30, 0.24)');
+  g.addColorStop(1, 'rgba(16, 36, 30, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * 產生有倒角（Bevel）的六角柱幾何體，增加受光邊緣高光
+ */
+function createBeveledHexGeometry(radius, height, bevelSize = 0.08) {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const x = Math.cos(a) * radius;
+    const y = Math.sin(a) * radius;
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.05, height - bevelSize * 2),
+    bevelEnabled: true,
+    bevelSegments: 2,
+    steps: 1,
+    bevelSize,
+    bevelThickness: bevelSize,
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, bevelSize, 0);
+  return geo;
+}
+
+/**
+ * 建立童話化學探索樂園 3D 大地圖
+ * 融入 9 種精修原則：主體構圖、倒角受光面、主光暗部對比、接觸陰影層次、材質粗糙度分化、
+ * 植被疏密聚落、統一冷暖色調、遠近層次局部光、小幅克制元素動態。
  */
 export function buildFairytaleWorld(scene, textures) {
-  const rand = mulberry32(20261211);
+  const rand = mulberry32(20261212);
   const worldGroup = new THREE.Group();
   scene.add(worldGroup);
 
-  // 1. 主探索草地（AI 繪製無縫草地 PBR：Albedo + Normal + Roughness）
+  const contactTex = createContactShadowTexture();
+  const contactMat = new THREE.MeshBasicMaterial({
+    map: contactTex,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.85,
+  });
+  const contactGeo = new THREE.PlaneGeometry(1, 1);
+
+  function addContactShadow(x, z, scale) {
+    const decal = new THREE.Mesh(contactGeo, contactMat);
+    decal.rotation.x = -Math.PI / 2;
+    decal.position.set(x, 0.025, z);
+    decal.scale.setScalar(scale);
+    worldGroup.add(decal);
+  }
+
+  // 1. 主探索草地（統一溫潤自然綠調，高粗糙度不泛白）
   const meadowGeo = new THREE.CircleGeometry(WORLD_RADIUS + 4, 72);
   meadowGeo.rotateX(-Math.PI / 2);
   const meadowMat = new THREE.MeshStandardMaterial({
     map: textures.grass.map,
     normalMap: textures.grass.normalMap,
-    normalScale: new THREE.Vector2(0.85, 0.85),
+    normalScale: new THREE.Vector2(0.75, 0.75),
     roughnessMap: textures.grass.roughnessMap,
-    roughness: 0.92,
+    color: '#dff2d8',
+    roughness: 0.94,
     metalness: 0.0,
   });
   const meadow = new THREE.Mesh(meadowGeo, meadowMat);
   meadow.receiveShadow = true;
   worldGroup.add(meadow);
 
-  // 2. 遠方連綿童話綠丘（兩層交錯環形丘陵，柔和起伏）
+  // 2. 遠方連綿綠丘（區分遠近層次，柔和空氣透視色階）
   const hillMatNear = new THREE.MeshStandardMaterial({
-    color: '#5fb34d',
-    roughness: 0.92,
+    color: '#5ca05b',
+    roughness: 0.94,
     metalness: 0.0,
   });
   const hillMatFar = new THREE.MeshStandardMaterial({
-    color: '#73bd76',
-    roughness: 0.95,
+    color: '#76b09a',
+    roughness: 0.96,
     metalness: 0.0,
   });
 
-  for (let i = 0; i < 24; i++) {
-    const angle = (i / 24) * Math.PI * 2 + (rand() - 0.5) * 0.14;
+  for (let i = 0; i < 22; i++) {
+    const angle = (i / 22) * Math.PI * 2 + (rand() - 0.5) * 0.14;
     const dist = 48 + rand() * 14;
-    const radius = 14 + rand() * 10;
-    const height = 6 + rand() * 7;
+    const radius = 14 + rand() * 9;
+    const height = 6 + rand() * 6.5;
     const hillGeo = new THREE.SphereGeometry(radius, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5);
     const hill = new THREE.Mesh(hillGeo, i % 2 === 0 ? hillMatNear : hillMatFar);
     hill.scale.set(1.25, height / radius, 1.0);
@@ -82,11 +138,11 @@ export function buildFairytaleWorld(scene, textures) {
     worldGroup.add(hill);
   }
 
-  for (let i = 0; i < 18; i++) {
-    const angle = (i / 18) * Math.PI * 2 + 0.17;
+  for (let i = 0; i < 16; i++) {
+    const angle = (i / 16) * Math.PI * 2 + 0.18;
     const dist = 78 + rand() * 18;
     const radius = 22 + rand() * 14;
-    const height = 12 + rand() * 11;
+    const height = 12 + rand() * 10;
     const hillGeo = new THREE.SphereGeometry(radius, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5);
     const hill = new THREE.Mesh(hillGeo, hillMatFar);
     hill.scale.set(1.4, height / radius, 1.1);
@@ -94,11 +150,11 @@ export function buildFairytaleWorld(scene, textures) {
     worldGroup.add(hill);
   }
 
-  // 3. 鵝卵石小徑與大門圓形廣場（AI 繪製鵝卵石 PBR + 圓石路緣）
+  // 3. 鵝卵石大道 + 大門圓形廣場 + 倒角六角苯環石板路緣
   const pathMat = new THREE.MeshStandardMaterial({
     map: textures.cobble.map,
     normalMap: textures.cobble.normalMap,
-    normalScale: new THREE.Vector2(1.2, 1.2),
+    normalScale: new THREE.Vector2(1.15, 1.15),
     roughnessMap: textures.cobble.roughnessMap,
     roughness: 0.82,
     metalness: 0.04,
@@ -107,14 +163,12 @@ export function buildFairytaleWorld(scene, textures) {
   });
 
   const pathLen = 40;
-  const pathGeo = new THREE.PlaneGeometry(4.4, pathLen, 8, 28);
+  const pathGeo = new THREE.PlaneGeometry(4.3, pathLen, 8, 28);
   pathGeo.rotateX(-Math.PI / 2);
-  // Subtle organic curve along the garden path
   const posAttr = pathGeo.attributes.position;
   for (let i = 0; i < posAttr.count; i++) {
     const z = posAttr.getZ(i);
-    const sway = Math.sin(z * 0.13) * 0.65;
-    posAttr.setX(i, posAttr.getX(i) + sway);
+    posAttr.setX(i, posAttr.getX(i) + Math.sin(z * 0.12) * 0.55);
   }
   pathGeo.computeVertexNormals();
   const pathMesh = new THREE.Mesh(pathGeo, pathMat);
@@ -122,55 +176,58 @@ export function buildFairytaleWorld(scene, textures) {
   pathMesh.receiveShadow = true;
   worldGroup.add(pathMesh);
 
-  // Circular cobblestone plaza in front of the magic gate
   const plazaMat = new THREE.MeshStandardMaterial({
     map: textures.cobblePlaza.map,
     normalMap: textures.cobblePlaza.normalMap,
-    normalScale: new THREE.Vector2(1.15, 1.15),
+    normalScale: new THREE.Vector2(1.1, 1.1),
     roughnessMap: textures.cobblePlaza.roughnessMap,
     roughness: 0.8,
     metalness: 0.04,
   });
-  const plazaGeo = new THREE.CylinderGeometry(8.6, 8.9, 0.12, 48);
+  const plazaGeo = new THREE.CylinderGeometry(8.8, 9.1, 0.14, 48);
   const plaza = new THREE.Mesh(plazaGeo, plazaMat);
-  plaza.position.set(GATE_POS.x, 0.02, GATE_POS.z + 3.4);
+  plaza.position.set(GATE_POS.x, 0.03, GATE_POS.z + 3.4);
   plaza.receiveShadow = true;
   worldGroup.add(plaza);
 
-  // Decorative warm organic border stones flanking the path
-  const curbStoneMat = new THREE.MeshStandardMaterial({
-    color: '#d8cfb8',
+  // Beveled hexagonal limestone stepping curb tiles flanking the path (chemistry benzene motif)
+  const hexCurbGeo = createBeveledHexGeometry(0.42, 0.14, 0.045);
+  const hexCurbMat = new THREE.MeshStandardMaterial({
+    color: '#e5dbc3',
     normalMap: textures.stone.normalMap,
-    normalScale: new THREE.Vector2(0.32, 0.32),
-    roughness: 0.86,
-    metalness: 0.02,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughness: 0.78,
+    metalness: 0.05,
   });
-  const curbGeo = new THREE.DodecahedronGeometry(0.32, 1);
-  for (let i = 0; i < 26; i++) {
-    const z = 17 - i * 1.42;
-    const sway = Math.sin((z + 1.5) * 0.13) * 0.65;
+  for (let i = 0; i < 24; i++) {
+    const z = 16.5 - i * 1.48;
+    const sway = Math.sin((z + 1.5) * 0.12) * 0.55;
     for (const side of [-1, 1]) {
-      const stone = new THREE.Mesh(curbGeo, curbStoneMat);
-      stone.scale.set(1.15 + rand() * 0.35, 0.52, 0.95 + rand() * 0.3);
-      stone.position.set(sway + side * (2.35 + rand() * 0.15), 0.1, z);
-      stone.rotation.y = rand() * Math.PI;
-      stone.castShadow = true;
-      stone.receiveShadow = true;
-      worldGroup.add(stone);
+      const hex = new THREE.Mesh(hexCurbGeo, hexCurbMat);
+      hex.position.set(sway + side * 2.38, 0.01, z);
+      hex.rotation.y = (i % 2) * (Math.PI / 6);
+      hex.castShadow = true;
+      hex.receiveShadow = true;
+      worldGroup.add(hex);
     }
   }
 
-  // 4. 環繞草地的童話木圍欄（半徑 34 單位）
+  // 4. 化學元素莊園木石圍欄（半徑 34.4 單位，倒角石柱頂飾）
   const fenceWoodMat = new THREE.MeshStandardMaterial({
     map: textures.bark.map,
     normalMap: textures.bark.normalMap,
-    color: '#d4a373',
-    roughness: 0.85,
+    color: '#c49363',
+    roughness: 0.86,
   });
-  const fenceCount = 68;
+  const fenceCapMat = new THREE.MeshStandardMaterial({
+    color: '#d9b566',
+    roughness: 0.35,
+    metalness: 0.65,
+  });
+  const fenceCount = 64;
   const fenceRadius = 34.4;
-  const postGeo = new THREE.CylinderGeometry(0.16, 0.2, 1.55, 8);
-  const capGeo = new THREE.SphereGeometry(0.2, 8, 6);
+  const postGeo = new THREE.CylinderGeometry(0.16, 0.2, 1.55, 6);
+  const capGeo = createBeveledHexGeometry(0.24, 0.16, 0.04);
   const railGeo = new THREE.BoxGeometry(0.11, 0.13, (2 * Math.PI * fenceRadius) / fenceCount + 0.12);
 
   for (let i = 0; i < fenceCount; i++) {
@@ -185,8 +242,8 @@ export function buildFairytaleWorld(scene, textures) {
     post.receiveShadow = true;
     worldGroup.add(post);
 
-    const cap = new THREE.Mesh(capGeo, fenceWoodMat);
-    cap.position.set(x1, 1.56, z1);
+    const cap = new THREE.Mesh(capGeo, fenceCapMat);
+    cap.position.set(x1, 1.52, z1);
     worldGroup.add(cap);
 
     const mx = (x1 + Math.cos(a2) * fenceRadius) * 0.5;
@@ -202,30 +259,397 @@ export function buildFairytaleWorld(scene, textures) {
     }
   }
 
-  // 5. 立體樹林（松樹與橡樹，環繞圍欄內外與點綴草地邊緣）
+  // =====================================================================
+  // 5. 化學主題核心地標：巨型實驗室燒瓶燈塔、波耳原子軌道碑、3D 分子模型雕塑
+  // =====================================================================
+  const pedestalStoneMat = new THREE.MeshStandardMaterial({
+    map: textures.stone.map,
+    normalMap: textures.stone.normalMap,
+    normalScale: new THREE.Vector2(0.95, 0.95),
+    roughness: 0.84,
+    metalness: 0.04,
+  });
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: '#e5b84b',
+    roughness: 0.24,
+    metalness: 0.88,
+  });
+  const darkMetalMat = new THREE.MeshStandardMaterial({
+    color: '#2c3e50',
+    roughness: 0.34,
+    metalness: 0.82,
+  });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: '#e6f7ff',
+    roughness: 0.06,
+    metalness: 0.05,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    transparent: true,
+    opacity: 0.36,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  const baseHexGeo = createBeveledHexGeometry(1.45, 0.42, 0.07);
+  const topHexGeo = createBeveledHexGeometry(1.18, 0.3, 0.06);
+
+  const animatedChemProps = [];
+
+  /**
+   * 巨型發光錐形燒瓶紀念柱（含玻璃外殼、不同粗糙度液體與緩慢上升氣泡＋局部光源）
+   */
+  function createLabFlaskMonument(x, z, liquidColor, glowColor) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    addContactShadow(x, z, 4.2);
+
+    const base = new THREE.Mesh(baseHexGeo, pedestalStoneMat);
+    base.castShadow = true;
+    base.receiveShadow = true;
+    g.add(base);
+
+    const midCol = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.08, 0.72, 6), pedestalStoneMat);
+    midCol.position.y = 0.74;
+    midCol.castShadow = true;
+    midCol.receiveShadow = true;
+    g.add(midCol);
+
+    const cap = new THREE.Mesh(topHexGeo, pedestalStoneMat);
+    cap.position.y = 1.08;
+    cap.castShadow = true;
+    cap.receiveShadow = true;
+    g.add(cap);
+
+    const brassCollar = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.05, 8, 24), brassMat);
+    brassCollar.rotation.x = Math.PI / 2;
+    brassCollar.position.y = 1.38;
+    g.add(brassCollar);
+
+    // Glowing chemical solution inside Erlenmeyer flask
+    const liquidMat = new THREE.MeshPhysicalMaterial({
+      color: liquidColor,
+      emissive: glowColor,
+      emissiveIntensity: 0.72,
+      roughness: 0.14,
+      metalness: 0.08,
+      clearcoat: 0.85,
+    });
+    const liquidMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.86, 1.05, 24), liquidMat);
+    liquidMesh.position.y = 1.94;
+    g.add(liquidMesh);
+
+    // Outer beveled-neck borosilicate glass Erlenmeyer flask
+    const glassBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.94, 1.52, 24, 1, true), glassMat);
+    glassBody.position.y = 2.16;
+    g.add(glassBody);
+
+    const glassNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.56, 20, 1, true), glassMat);
+    glassNeck.position.y = 3.18;
+    g.add(glassNeck);
+
+    const glassRim = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.04, 8, 24), glassMat);
+    glassRim.rotation.x = Math.PI / 2;
+    glassRim.position.y = 3.46;
+    g.add(glassRim);
+
+    // Subtle local accent light (區分遠近層次補充局部光)
+    const localLight = new THREE.PointLight(glowColor, 2.2, 13, 1.8);
+    localLight.position.set(0, 2.3, 0);
+    g.add(localLight);
+
+    // Restrained slow rising bubbles inside the flask
+    const bubbles = [];
+    const bubbleMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.72,
+    });
+    const bubbleGeo = new THREE.SphereGeometry(0.06, 8, 6);
+    for (let i = 0; i < 6; i++) {
+      const b = new THREE.Mesh(bubbleGeo, bubbleMat);
+      g.add(b);
+      bubbles.push({
+        mesh: b,
+        phase: (i / 6) * Math.PI * 2,
+        r: 0.12 + (i % 3) * 0.14,
+        angle: i * 1.1,
+      });
+    }
+
+    worldGroup.add(g);
+    animatedChemProps.push((t) => {
+      for (const b of bubbles) {
+        const cycle = ((t * 0.38 + b.phase) % 1.4) / 1.4;
+        b.mesh.position.set(
+          Math.cos(b.angle + t * 0.6) * b.r * (1 - cycle * 0.45),
+          1.52 + cycle * 0.92,
+          Math.sin(b.angle + t * 0.6) * b.r * (1 - cycle * 0.45)
+        );
+        b.mesh.scale.setScalar(0.6 + Math.sin(cycle * Math.PI) * 0.55);
+      }
+    });
+  }
+
+  /**
+   * 巨型 3D 分子結構雕塑（H2O 水分子 / C6H6 苯環 / CH4 甲烷 / CO2 二氧化碳）
+   */
+  function createMoleculeMonument(x, z, type) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    addContactShadow(x, z, 3.8);
+
+    const base = new THREE.Mesh(baseHexGeo, pedestalStoneMat);
+    base.castShadow = true;
+    base.receiveShadow = true;
+    g.add(base);
+
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.92, 1.0, 6), pedestalStoneMat);
+    col.position.y = 0.82;
+    col.castShadow = true;
+    col.receiveShadow = true;
+    g.add(col);
+
+    const molPivot = new THREE.Group();
+    molPivot.position.y = 2.65;
+    g.add(molPivot);
+
+    const bondMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.28, metalness: 0.72 });
+    const atomMats = {
+      O: new THREE.MeshPhysicalMaterial({ color: '#e63946', roughness: 0.18, clearcoat: 0.9 }),
+      H: new THREE.MeshPhysicalMaterial({ color: '#f8fafc', roughness: 0.18, clearcoat: 0.9 }),
+      C: new THREE.MeshPhysicalMaterial({ color: '#2b3a4a', roughness: 0.22, clearcoat: 0.85 }),
+      N: new THREE.MeshPhysicalMaterial({ color: '#2563eb', roughness: 0.18, clearcoat: 0.9 }),
+      S: new THREE.MeshPhysicalMaterial({ color: '#f59e0b', roughness: 0.18, clearcoat: 0.9 }),
+    };
+
+    function addAtom(el, pos, r) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 16), atomMats[el]);
+      m.position.copy(pos);
+      m.castShadow = true;
+      molPivot.add(m);
+    }
+
+    function addBond(p1, p2, radius = 0.085) {
+      const dir = new THREE.Vector3().subVectors(p2, p1);
+      const len = dir.length();
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 10), bondMat);
+      cyl.position.copy(p1).addScaledVector(dir, 0.5);
+      cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      cyl.castShadow = true;
+      molPivot.add(cyl);
+    }
+
+    if (type === 'H2O') {
+      const oPos = new THREE.Vector3(0, 0.25, 0);
+      const h1 = new THREE.Vector3(-0.78, -0.35, 0);
+      const h2 = new THREE.Vector3(0.78, -0.35, 0);
+      addAtom('O', oPos, 0.52);
+      addAtom('H', h1, 0.34);
+      addAtom('H', h2, 0.34);
+      addBond(oPos, h1);
+      addBond(oPos, h2);
+    } else if (type === 'BENZENE') {
+      const carbons = [];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const cPos = new THREE.Vector3(Math.cos(a) * 0.82, Math.sin(a) * 0.82, 0);
+        const hPos = new THREE.Vector3(Math.cos(a) * 1.42, Math.sin(a) * 1.42, 0);
+        carbons.push(cPos);
+        addAtom('C', cPos, 0.32);
+        addAtom('H', hPos, 0.2);
+        addBond(cPos, hPos, 0.06);
+      }
+      for (let i = 0; i < 6; i++) {
+        addBond(carbons[i], carbons[(i + 1) % 6], 0.085);
+      }
+      // Aromatic delocalized ring inside benzene
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.055, 8, 28), brassMat);
+      molPivot.add(ring);
+    } else if (type === 'CH4') {
+      const cPos = new THREE.Vector3(0, 0, 0);
+      addAtom('C', cPos, 0.46);
+      const dirs = [
+        new THREE.Vector3(0, 1, 0),
+        new THREE.Vector3(0.94, -0.33, 0),
+        new THREE.Vector3(-0.47, -0.33, 0.81),
+        new THREE.Vector3(-0.47, -0.33, -0.81),
+      ];
+      for (const d of dirs) {
+        const hp = d.clone().multiplyScalar(0.95);
+        addAtom('H', hp, 0.3);
+        addBond(cPos, hp);
+      }
+    } else {
+      // CO2 linear double-bonded molecule
+      const cPos = new THREE.Vector3(0, 0, 0);
+      const o1 = new THREE.Vector3(-1.05, 0, 0);
+      const o2 = new THREE.Vector3(1.05, 0, 0);
+      addAtom('C', cPos, 0.44);
+      addAtom('O', o1, 0.42);
+      addAtom('O', o2, 0.42);
+      addBond(new THREE.Vector3(-1.05, 0.1, 0), new THREE.Vector3(1.05, 0.1, 0), 0.065);
+      addBond(new THREE.Vector3(-1.05, -0.1, 0), new THREE.Vector3(1.05, -0.1, 0), 0.065);
+    }
+
+    worldGroup.add(g);
+    const phase = rand() * Math.PI * 2;
+    animatedChemProps.push((t) => {
+      // Restrained gentle levitation & slow orbital turn
+      molPivot.position.y = 2.65 + Math.sin(t * 1.15 + phase) * 0.11;
+      molPivot.rotation.y = t * 0.34 + phase;
+    });
+  }
+
+  /**
+   * 巨型波耳原子軌道雕塑（雙環電子軌道 + 金屬質子核心）
+   */
+  function createBohrAtomMonument(x, z) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    addContactShadow(x, z, 3.6);
+
+    const base = new THREE.Mesh(baseHexGeo, pedestalStoneMat);
+    base.castShadow = true;
+    base.receiveShadow = true;
+    g.add(base);
+
+    const center = new THREE.Group();
+    center.position.y = 2.5;
+    g.add(center);
+
+    const nucleus = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.42, 1),
+      new THREE.MeshPhysicalMaterial({
+        color: '#fbbf24',
+        emissive: '#d97706',
+        emissiveIntensity: 0.45,
+        roughness: 0.18,
+        metalness: 0.75,
+        clearcoat: 1.0,
+      })
+    );
+    nucleus.castShadow = true;
+    center.add(nucleus);
+
+    const orbitMat = new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.2, metalness: 0.85 });
+    const electronMat = new THREE.MeshBasicMaterial({ color: '#7dd3fc' });
+
+    const orbits = [];
+    const tilts = [
+      [0.45, 0.25, 0],
+      [-0.45, 0.3, 1.05],
+      [0.15, -0.5, -1.05],
+    ];
+    for (let i = 0; i < tilts.length; i++) {
+      const orbitGroup = new THREE.Group();
+      orbitGroup.rotation.set(tilts[i][0], tilts[i][1], tilts[i][2]);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.032, 8, 36), orbitMat);
+      orbitGroup.add(ring);
+
+      const electron = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), electronMat);
+      orbitGroup.add(electron);
+      center.add(orbitGroup);
+      orbits.push({ electron, speed: 1.15 + i * 0.28, phase: i * 2.1 });
+    }
+
+    worldGroup.add(g);
+    animatedChemProps.push((t) => {
+      for (const o of orbits) {
+        const a = t * o.speed + o.phase;
+        o.electron.position.set(Math.cos(a) * 1.25, Math.sin(a) * 1.25, 0);
+      }
+    });
+  }
+
+  // Place framing Flask Lanterns flanking the avenue & plaza (構圖突出主體)
+  createLabFlaskMonument(-5.6, 5.5, '#14b8a6', '#2dd4bf');
+  createLabFlaskMonument(5.6, 5.5, '#f59e0b', '#fbbf24');
+  createLabFlaskMonument(-7.4, -13.5, '#0ea5e9', '#38bdf8');
+  createLabFlaskMonument(7.4, -13.5, '#14b8a6', '#34f5c5');
+
+  // Place Molecular & Atomic Monuments in the 4 exploration quadrants
+  createMoleculeMonument(-18.5, 11.5, 'H2O');
+  createMoleculeMonument(19.5, 11.0, 'BENZENE');
+  createMoleculeMonument(-20.0, -11.0, 'CH4');
+  createMoleculeMonument(20.5, -10.5, 'CO2');
+  createBohrAtomMonument(-13.5, -19.5);
+  createBohrAtomMonument(13.5, -19.5);
+
+  // =====================================================================
+  // 6. 倒角六角晶體群（取代普通石塊，強化化學礦物美感＋接觸陰影）
+  // =====================================================================
+  const crystalThemes = [
+    { color: '#38bdf8', emissive: '#0284c7' }, // Copper Sulfate / Aquamarine crystal
+    { color: '#a855f7', emissive: '#7e22ce' }, // Amethyst / Potassium Permanganate crystal
+    { color: '#2dd4bf', emissive: '#0f766e' }, // Fluorite / Barium crystal
+    { color: '#fbbf24', emissive: '#b45309' }, // Sulfur / Amber crystal
+  ];
+  const hexPrismGeo = createBeveledHexGeometry(0.36, 1.35, 0.06);
+
+  for (let i = 0; i < 16; i++) {
+    const angle = (i / 16) * Math.PI * 2 + 0.25;
+    const dist = 14 + (i % 3) * 6.5;
+    const cx = Math.cos(angle) * dist;
+    const cz = Math.sin(angle) * dist;
+    if (isNearPathOrGate(cx, cz, 2.2)) continue;
+
+    const theme = crystalThemes[i % crystalThemes.length];
+    const cMat = new THREE.MeshPhysicalMaterial({
+      color: theme.color,
+      emissive: theme.emissive,
+      emissiveIntensity: 0.28,
+      roughness: 0.14,
+      metalness: 0.12,
+      clearcoat: 1.0,
+      iridescence: 0.72,
+    });
+
+    const cluster = new THREE.Group();
+    cluster.position.set(cx, 0, cz);
+    addContactShadow(cx, cz, 2.6);
+
+    const shardCount = 3 + (i % 3);
+    for (let s = 0; s < shardCount; s++) {
+      const shard = new THREE.Mesh(hexPrismGeo, cMat);
+      const hScale = 0.55 + ((s + i) % 3) * 0.35;
+      shard.scale.set(0.65 + (s % 2) * 0.25, hScale, 0.65 + (s % 2) * 0.25);
+      shard.position.set((s - 1) * 0.28, 0, ((s % 2) - 0.5) * 0.28);
+      shard.rotation.set((rand() - 0.5) * 0.35, rand() * Math.PI, (rand() - 0.5) * 0.35);
+      shard.castShadow = true;
+      shard.receiveShadow = true;
+      cluster.add(shard);
+    }
+    worldGroup.add(cluster);
+  }
+
+  // =====================================================================
+  // 7. 植被統一風格排布疏密（外圍森林聚落＋灌木群，保留中央清爽草地視線）
+  // =====================================================================
   const trunkMat = new THREE.MeshStandardMaterial({
     map: textures.bark.map,
     normalMap: textures.bark.normalMap,
-    normalScale: new THREE.Vector2(1.1, 1.1),
+    normalScale: new THREE.Vector2(1.0, 1.0),
     roughness: 0.9,
   });
+  // Harmonized sage-emerald foliage palette (統一畫面色調冷暖飽和度)
   const oakLeafMat1 = new THREE.MeshStandardMaterial({
     map: textures.foliage.map,
     normalMap: textures.foliage.normalMap,
-    color: '#78d957',
-    roughness: 0.78,
+    color: '#6ec460',
+    roughness: 0.82,
   });
   const oakLeafMat2 = new THREE.MeshStandardMaterial({
     map: textures.foliage.map,
     normalMap: textures.foliage.normalMap,
-    color: '#52bd49',
-    roughness: 0.8,
+    color: '#4ea854',
+    roughness: 0.84,
   });
   const pineLeafMat = new THREE.MeshStandardMaterial({
     map: textures.foliage.map,
     normalMap: textures.foliage.normalMap,
-    color: '#2f8f4e',
-    roughness: 0.82,
+    color: '#348358',
+    roughness: 0.84,
   });
 
   function createPineTree(scale) {
@@ -237,9 +661,9 @@ export function buildFairytaleWorld(scene, textures) {
     g.add(trunk);
 
     const tiers = [
-      { r: 2.1, h: 2.6, y: 2.7 },
-      { r: 1.65, h: 2.3, y: 4.3 },
-      { r: 1.15, h: 1.9, y: 5.7 },
+      { r: 2.05, h: 2.5, y: 2.7 },
+      { r: 1.6, h: 2.2, y: 4.25 },
+      { r: 1.1, h: 1.8, y: 5.6 },
     ];
     for (const t of tiers) {
       const cone = new THREE.Mesh(new THREE.ConeGeometry(t.r, t.h, 9), pineLeafMat);
@@ -261,11 +685,10 @@ export function buildFairytaleWorld(scene, textures) {
     g.add(trunk);
 
     const puffs = [
-      { x: 0, y: 3.9, z: 0, r: 2.05, mat: oakLeafMat1 },
-      { x: 1.25, y: 3.3, z: 0.65, r: 1.45, mat: oakLeafMat2 },
-      { x: -1.15, y: 3.4, z: -0.55, r: 1.5, mat: oakLeafMat2 },
-      { x: 0.45, y: 4.9, z: -0.55, r: 1.35, mat: oakLeafMat1 },
-      { x: -0.65, y: 3.2, z: 1.15, r: 1.25, mat: oakLeafMat1 },
+      { x: 0, y: 3.9, z: 0, r: 2.0, mat: oakLeafMat1 },
+      { x: 1.2, y: 3.3, z: 0.6, r: 1.4, mat: oakLeafMat2 },
+      { x: -1.1, y: 3.4, z: -0.5, r: 1.45, mat: oakLeafMat2 },
+      { x: 0.4, y: 4.85, z: -0.5, r: 1.3, mat: oakLeafMat1 },
     ];
     for (const p of puffs) {
       const sphere = new THREE.Mesh(new THREE.DodecahedronGeometry(p.r, 2), p.mat);
@@ -279,122 +702,27 @@ export function buildFairytaleWorld(scene, textures) {
     return g;
   }
 
-  // Outer lush forest belt outside fence + selected cozy trees near meadow edge
-  const treeCount = 62;
+  // Group trees into natural outer perimeter groves (疏密有致)
+  const treeCount = 58;
   for (let i = 0; i < treeCount; i++) {
     const angle = (i / treeCount) * Math.PI * 2 + (rand() - 0.5) * 0.08;
-    const isInner = i % 5 === 0;
-    const dist = isInner ? 26.5 + rand() * 5.0 : 37.5 + rand() * 11.5;
+    const isInner = i % 6 === 0;
+    const dist = isInner ? 28.0 + rand() * 3.8 : 37.5 + rand() * 11.0;
     const tx = Math.cos(angle) * dist;
     const tz = Math.sin(angle) * dist;
 
-    // Keep sightline directly behind gate clean so sky & gate silhouette shine
-    if (isInner && isNearPathOrGate(tx, tz, 4.0)) continue;
-    if (Math.abs(tx) < 8 && tz < -25 && tz > -42) continue;
+    if (isInner && isNearPathOrGate(tx, tz, 4.5)) continue;
+    if (Math.abs(tx) < 9 && tz < -24 && tz > -44) continue;
 
-    const scale = 0.82 + rand() * 0.65;
+    const scale = 0.84 + rand() * 0.62;
     const tree = i % 2 === 0 ? createOakTree(scale) : createPineTree(scale);
     tree.position.set(tx, 0, tz);
     tree.rotation.y = rand() * Math.PI * 2;
     worldGroup.add(tree);
+    if (isInner) addContactShadow(tx, tz, 3.2 * scale);
   }
 
-  // 6. 紅白斑點童話蘑菇群
-  const mushStemMat = new THREE.MeshStandardMaterial({ color: '#fff4dc', roughness: 0.72 });
-  const mushCapMat = new THREE.MeshStandardMaterial({
-    color: '#ef3340',
-    roughness: 0.42,
-    metalness: 0.05,
-    emissive: '#3b070a',
-    emissiveIntensity: 0.25,
-  });
-  const mushSpotMat = new THREE.MeshStandardMaterial({
-    color: '#fffdf7',
-    roughness: 0.6,
-    emissive: '#fff4d6',
-    emissiveIntensity: 0.15,
-  });
-
-  function createToadstool(scale) {
-    const g = new THREE.Group();
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.21, 0.55, 10), mushStemMat);
-    stem.position.y = 0.27;
-    stem.castShadow = true;
-    g.add(stem);
-
-    const cap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.42, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
-      mushCapMat
-    );
-    cap.position.y = 0.48;
-    cap.scale.set(1.08, 0.82, 1.08);
-    cap.castShadow = true;
-    g.add(cap);
-
-    // Cute white spots around the red cap
-    const spotGeo = new THREE.SphereGeometry(0.065, 8, 6);
-    for (let s = 0; s < 7; s++) {
-      const phi = s === 0 ? 0.15 : 0.52 + (s % 2) * 0.26;
-      const theta = (s / 6) * Math.PI * 2;
-      const spot = new THREE.Mesh(spotGeo, mushSpotMat);
-      spot.position.set(
-        Math.sin(phi) * Math.cos(theta) * 0.43,
-        0.48 + Math.cos(phi) * 0.34,
-        Math.sin(phi) * Math.sin(theta) * 0.43
-      );
-      spot.scale.set(1, 0.55, 1);
-      g.add(spot);
-    }
-
-    g.scale.setScalar(scale);
-    return g;
-  }
-
-  for (let i = 0; i < 24; i++) {
-    const angle = rand() * Math.PI * 2;
-    const dist = 10 + rand() * 21.5;
-    const mx = Math.cos(angle) * dist;
-    const mz = Math.sin(angle) * dist;
-    if (isNearPathOrGate(mx, mz, 1.2)) continue;
-
-    // Cluster of 2-3 mushrooms
-    const cluster = 2 + Math.floor(rand() * 2);
-    for (let c = 0; c < cluster; c++) {
-      const m = createToadstool(0.62 + rand() * 0.65);
-      m.position.set(mx + (rand() - 0.5) * 1.1, 0, mz + (rand() - 0.5) * 1.1);
-      m.rotation.set((rand() - 0.5) * 0.14, rand() * Math.PI * 2, (rand() - 0.5) * 0.14);
-      worldGroup.add(m);
-    }
-  }
-
-  // 7. 庭園大石塊與青苔岩
-  const boulderMat = new THREE.MeshStandardMaterial({
-    color: '#c2c5b8',
-    normalMap: textures.stone.normalMap,
-    normalScale: new THREE.Vector2(0.38, 0.38),
-    roughness: 0.88,
-    metalness: 0.02,
-  });
-  const boulderGeo = new THREE.DodecahedronGeometry(1.0, 2);
-  for (let i = 0; i < 22; i++) {
-    const angle = rand() * Math.PI * 2;
-    const dist = 14 + rand() * 18.5;
-    const bx = Math.cos(angle) * dist;
-    const bz = Math.sin(angle) * dist;
-    if (isNearPathOrGate(bx, bz, 1.8)) continue;
-    const b = new THREE.Mesh(boulderGeo, boulderMat);
-    const sx = 0.7 + rand() * 1.3;
-    const sy = 0.42 + rand() * 0.65;
-    const sz = 0.65 + rand() * 1.2;
-    b.scale.set(sx, sy, sz);
-    b.position.set(bx, sy * 0.35, bz);
-    b.rotation.set(rand() * 0.3, rand() * Math.PI * 2, rand() * 0.3);
-    b.castShadow = true;
-    b.receiveShadow = true;
-    worldGroup.add(b);
-  }
-
-  // 8. InstancedMesh 立體微風草叢（1,200 叢立體三葉交叉草）
+  // 8. InstancedMesh 立體微風草叢（集中於外圍與岩石/建築邊緣，保留清爽路徑與卡片區）
   const { material: windGrassMat, uniforms: grassUniforms } = createWindGrassMaterial();
   const bladePositions = [];
   const bladeNormals = [];
@@ -402,15 +730,10 @@ export function buildFairytaleWorld(scene, textures) {
   for (const ang of bladeAngles) {
     const c = Math.cos(ang);
     const s = Math.sin(ang);
-    const hw = 0.11;
-    const h = 0.56;
-    const lean = 0.14;
-    // Left base, right base, leaning tip
-    bladePositions.push(
-      -hw * c, 0, -hw * s,
-      hw * c, 0, hw * s,
-      lean * s, h, -lean * c
-    );
+    const hw = 0.1;
+    const h = 0.48;
+    const lean = 0.12;
+    bladePositions.push(-hw * c, 0, -hw * s, hw * c, 0, hw * s, lean * s, h, -lean * c);
     bladeNormals.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
   }
   const grassTuftGeo = new THREE.BufferGeometry();
@@ -418,26 +741,27 @@ export function buildFairytaleWorld(scene, textures) {
   grassTuftGeo.setAttribute('normal', new THREE.Float32BufferAttribute(bladeNormals, 3));
   grassTuftGeo.computeVertexNormals();
 
-  const maxGrassCount = 1200;
+  const maxGrassCount = 1000;
   const grassMesh = new THREE.InstancedMesh(grassTuftGeo, windGrassMat, maxGrassCount);
   grassMesh.receiveShadow = true;
   const dummy = new THREE.Object3D();
   const grassColor = new THREE.Color();
-  const grassPalette = ['#5fd04c', '#74db52', '#4db847', '#8ce05a', '#63c44b'];
+  const grassPalette = ['#5ca853', '#6ab85c', '#4e994b', '#76bf63', '#569f52'];
   let placedGrass = 0;
   let attempts = 0;
   while (placedGrass < maxGrassCount && attempts < 4500) {
     attempts++;
-    const r = Math.sqrt(rand()) * 33.2;
+    // Bias density slightly toward outer ring and clustered patches
+    const r = 7.5 + Math.pow(rand(), 0.72) * 26.0;
     const theta = rand() * Math.PI * 2;
     const gx = Math.cos(theta) * r;
     const gz = Math.sin(theta) * r;
-    if (isNearPathOrGate(gx, gz, -0.4)) continue;
+    if (isNearPathOrGate(gx, gz, 0.2)) continue;
 
     dummy.position.set(gx, 0, gz);
     dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-    const sc = 0.65 + rand() * 0.95;
-    dummy.scale.set(sc, sc * (0.8 + rand() * 0.5), sc);
+    const sc = 0.65 + rand() * 0.85;
+    dummy.scale.set(sc, sc * (0.8 + rand() * 0.4), sc);
     dummy.updateMatrix();
     grassMesh.setMatrixAt(placedGrass, dummy.matrix);
     grassColor.set(grassPalette[Math.floor(rand() * grassPalette.length)]);
@@ -449,55 +773,45 @@ export function buildFairytaleWorld(scene, textures) {
   if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
   worldGroup.add(grassMesh);
 
-  // 9. 繽紛立體童話花叢（5 瓣花形 + 嫩黃花心雙層 InstancedMesh）
-  const flowerCount = 260;
+  // 9. 五瓣花叢（簇生分布於草叢旁）
+  const flowerCount = 220;
   const petalShape = new THREE.Shape();
-  const petalCount = 5;
-  for (let p = 0; p < petalCount; p++) {
-    const a0 = (p / petalCount) * Math.PI * 2;
-    const a1 = ((p + 0.5) / petalCount) * Math.PI * 2;
-    const a2 = ((p + 1) / petalCount) * Math.PI * 2;
+  for (let p = 0; p < 5; p++) {
+    const a0 = (p / 5) * Math.PI * 2;
+    const a1 = ((p + 0.5) / 5) * Math.PI * 2;
+    const a2 = ((p + 1) / 5) * Math.PI * 2;
     if (p === 0) petalShape.moveTo(Math.cos(a0) * 0.08, Math.sin(a0) * 0.08);
-    petalShape.quadraticCurveTo(
-      Math.cos(a1) * 0.32,
-      Math.sin(a1) * 0.32,
-      Math.cos(a2) * 0.08,
-      Math.sin(a2) * 0.08
-    );
+    petalShape.quadraticCurveTo(Math.cos(a1) * 0.3, Math.sin(a1) * 0.3, Math.cos(a2) * 0.08, Math.sin(a2) * 0.08);
   }
   const flowerPetalGeo = new THREE.ShapeGeometry(petalShape, 5);
   flowerPetalGeo.rotateX(-Math.PI / 2);
-  const flowerMat = new THREE.MeshStandardMaterial({
-    roughness: 0.55,
-    metalness: 0.02,
-    side: THREE.DoubleSide,
-  });
+  const flowerMat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.02, side: THREE.DoubleSide });
   const flowerMesh = new THREE.InstancedMesh(flowerPetalGeo, flowerMat, flowerCount);
 
-  const flowerCenterGeo = new THREE.SphereGeometry(0.065, 8, 6);
+  const flowerCenterGeo = new THREE.SphereGeometry(0.06, 8, 6);
   const flowerCenterMat = new THREE.MeshStandardMaterial({
     color: '#ffd43b',
-    emissive: '#f59e0b',
-    emissiveIntensity: 0.18,
+    emissive: '#d97706',
+    emissiveIntensity: 0.14,
     roughness: 0.5,
   });
   const flowerCenterMesh = new THREE.InstancedMesh(flowerCenterGeo, flowerCenterMat, flowerCount);
 
-  const flowerColors = ['#ff8fab', '#ffe066', '#ffffff', '#a5f3fc', '#d8b4fe', '#ffb385'];
+  const flowerColors = ['#f9a8d4', '#fde68a', '#ffffff', '#bae6fd', '#ddd6fe'];
   let placedFlowers = 0;
   attempts = 0;
   while (placedFlowers < flowerCount && attempts < 1400) {
     attempts++;
-    const r = Math.sqrt(rand()) * 32.0;
+    const r = 8.0 + rand() * 24.5;
     const theta = rand() * Math.PI * 2;
     const fx = Math.cos(theta) * r;
     const fz = Math.sin(theta) * r;
-    if (isNearPathOrGate(fx, fz, -0.2)) continue;
+    if (isNearPathOrGate(fx, fz, 0.4)) continue;
 
-    const fy = 0.18 + rand() * 0.14;
-    const sc = 0.72 + rand() * 0.65;
+    const fy = 0.16 + rand() * 0.1;
+    const sc = 0.68 + rand() * 0.55;
     dummy.position.set(fx, fy, fz);
-    dummy.rotation.set((rand() - 0.5) * 0.25, rand() * Math.PI * 2, (rand() - 0.5) * 0.25);
+    dummy.rotation.set((rand() - 0.5) * 0.2, rand() * Math.PI * 2, (rand() - 0.5) * 0.2);
     dummy.scale.setScalar(sc);
     dummy.updateMatrix();
     flowerMesh.setMatrixAt(placedFlowers, dummy.matrix);
@@ -518,79 +832,15 @@ export function buildFairytaleWorld(scene, textures) {
   worldGroup.add(flowerMesh);
   worldGroup.add(flowerCenterMesh);
 
-  // 10. 12 隻振翅飛舞的 3D 彩色童話蝴蝶
-  const butterflies = [];
-  const wingPalette = [
-    { main: '#ff85c0', glow: '#ffadd2' },
-    { main: '#5cdbd3', glow: '#b5f5ec' },
-    { main: '#ffd666', glow: '#fff1b8' },
-    { main: '#b37feb', glow: '#efdbff' },
-    { main: '#ff9c6e', glow: '#ffd8bf' },
-  ];
-
-  const wingShape = new THREE.Shape();
-  wingShape.moveTo(0, 0);
-  wingShape.bezierCurveTo(0.18, 0.24, 0.42, 0.22, 0.36, 0.02);
-  wingShape.bezierCurveTo(0.40, -0.14, 0.18, -0.22, 0, -0.04);
-  const wingGeo = new THREE.ShapeGeometry(wingShape, 8);
-  const bodyGeo = new THREE.CapsuleGeometry(0.025, 0.14, 4, 6);
-  bodyGeo.rotateX(Math.PI / 2);
-
-  for (let i = 0; i < 12; i++) {
-    const scheme = wingPalette[i % wingPalette.length];
-    const bGroup = new THREE.Group();
-    const wingMat = new THREE.MeshStandardMaterial({
-      color: scheme.main,
-      emissive: scheme.glow,
-      emissiveIntensity: 0.32,
-      roughness: 0.35,
-      side: THREE.DoubleSide,
-    });
-    const body = new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({ color: '#33241c', roughness: 0.8 }));
-    bGroup.add(body);
-
-    const leftPivot = new THREE.Group();
-    const leftWing = new THREE.Mesh(wingGeo, wingMat);
-    leftWing.rotation.x = -Math.PI / 2;
-    leftWing.scale.x = -1;
-    leftPivot.add(leftWing);
-    bGroup.add(leftPivot);
-
-    const rightPivot = new THREE.Group();
-    const rightWing = new THREE.Mesh(wingGeo, wingMat);
-    rightWing.rotation.x = -Math.PI / 2;
-    rightPivot.add(rightWing);
-    bGroup.add(rightPivot);
-
-    const baseR = 6 + rand() * 19;
-    const baseAngle = rand() * Math.PI * 2;
-    bGroup.scale.setScalar(0.85 + rand() * 0.45);
-    worldGroup.add(bGroup);
-
-    butterflies.push({
-      group: bGroup,
-      leftPivot,
-      rightPivot,
-      centerX: Math.cos(baseAngle) * baseR,
-      centerZ: Math.sin(baseAngle) * baseR,
-      radiusX: 2.8 + rand() * 3.8,
-      radiusZ: 2.4 + rand() * 3.6,
-      baseY: 1.5 + rand() * 2.2,
-      speed: 0.42 + rand() * 0.35,
-      phase: rand() * Math.PI * 2,
-      flapSpeed: 10.5 + rand() * 4.5,
-    });
-  }
-
-  // 11. 漂浮黃金陽光微粒（Sun Motes）
-  const moteCount = 240;
+  // 10. 飄浮發光電子／化學微粒（克制柔和的動態）
+  const moteCount = 190;
   const motePositions = new Float32Array(moteCount * 3);
   const motePhases = new Float32Array(moteCount);
   for (let i = 0; i < moteCount; i++) {
-    const r = Math.sqrt(rand()) * 31;
+    const r = Math.sqrt(rand()) * 30;
     const a = rand() * Math.PI * 2;
     motePositions[i * 3] = Math.cos(a) * r;
-    motePositions[i * 3 + 1] = 0.8 + rand() * 8.5;
+    motePositions[i * 3 + 1] = 0.9 + rand() * 8.0;
     motePositions[i * 3 + 2] = Math.sin(a) * r;
     motePhases[i] = rand() * Math.PI * 2;
   }
@@ -599,15 +849,15 @@ export function buildFairytaleWorld(scene, textures) {
   const glowTex = createSoftGlowSpriteTexture();
   const moteMat = new THREE.PointsMaterial({
     map: glowTex,
-    color: '#fff3b0',
-    size: 0.42,
+    color: '#ccf7fe',
+    size: 0.34,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.68,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const sunMotes = new THREE.Points(moteGeo, moteMat);
-  worldGroup.add(sunMotes);
+  const chemMotes = new THREE.Points(moteGeo, moteMat);
+  worldGroup.add(chemMotes);
 
   return {
     worldGroup,
@@ -618,32 +868,16 @@ export function buildFairytaleWorld(scene, textures) {
     update(elapsed, dt) {
       grassUniforms.uTime.value = elapsed;
 
-      // Update butterflies
-      for (const b of butterflies) {
-        const t = elapsed * b.speed + b.phase;
-        const nx = b.centerX + Math.sin(t) * b.radiusX;
-        const nz = b.centerZ + Math.cos(t * 0.85) * b.radiusZ;
-        const ny = b.baseY + Math.sin(t * 2.3) * 0.55;
-
-        const dx = nx - b.group.position.x;
-        const dz = nz - b.group.position.z;
-        if (dx * dx + dz * dz > 0.00001) {
-          b.group.rotation.y = Math.atan2(dx, dz);
-        }
-        b.group.position.set(nx, ny, nz);
-
-        const flap = Math.sin(elapsed * b.flapSpeed + b.phase) * 0.88;
-        b.leftPivot.rotation.z = -flap;
-        b.rightPivot.rotation.z = flap;
+      for (const fn of animatedChemProps) {
+        fn(elapsed);
       }
 
-      // Gently drift sun motes upward & sideways
       const arr = moteGeo.attributes.position.array;
       for (let i = 0; i < moteCount; i++) {
-        arr[i * 3 + 1] += dt * (0.16 + (i % 5) * 0.03);
-        arr[i * 3] += Math.sin(elapsed * 0.6 + motePhases[i]) * dt * 0.14;
-        if (arr[i * 3 + 1] > 9.5) {
-          arr[i * 3 + 1] = 0.6;
+        arr[i * 3 + 1] += dt * (0.12 + (i % 5) * 0.02);
+        arr[i * 3] += Math.sin(elapsed * 0.5 + motePhases[i]) * dt * 0.1;
+        if (arr[i * 3 + 1] > 9.0) {
+          arr[i * 3 + 1] = 0.7;
         }
       }
       moteGeo.attributes.position.needsUpdate = true;

@@ -37,7 +37,10 @@
         <div class="hud-top-left">
           <div class="level-badge" id="level-badge">第 1 / 4 關</div>
           <div class="riddle-card" id="riddle-card">
-            <span class="riddle-icon" aria-hidden="true">🔍</span>
+            <svg class="ui-icon riddle-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2" />
+              <path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
             <span id="riddle-text">觀察魔法大門旁的線索道具吧！</span>
           </div>
         </div>
@@ -55,19 +58,40 @@
         <div class="hud-top-right">
           <div class="action-dock" role="toolbar" aria-label="遊戲功能操作">
             <button type="button" class="hud-btn" id="btn-hint" title="分階段提示 (H)">
-              <span aria-hidden="true">💡</span><span>提示</span>
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.48c.7.65 1.15 1.54 1.25 2.52h5.5c.1-.98.55-1.87 1.25-2.52A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>提示</span>
             </button>
             <button type="button" class="hud-btn" id="btn-undo" title="退回上一張 (Z)">
-              <span aria-hidden="true">↩</span><span>退回</span>
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 14L4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+              </svg>
+              <span>退回</span>
             </button>
             <button type="button" class="hud-btn" id="btn-reset" title="重置本關 (R)">
-              <span aria-hidden="true">🔄</span><span>重置</span>
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M3 3v5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>重置</span>
             </button>
-            <button type="button" class="hud-btn icon-only" id="btn-mute" title="音效開關" aria-label="音效開關">
-              🔊
+            <button type="button" class="hud-btn icon-only" id="btn-mute" title="靜音" aria-label="音效開關" aria-pressed="false">
+              <svg class="ui-icon icon-sound-on" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M11 5L6 9H3v6h3l5 4V5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+              <svg class="ui-icon icon-sound-off" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M11 5L6 9H3v6h3l5 4V5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                <path d="M22 9l-6 6M16 9l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
             </button>
             <button type="button" class="hud-btn" id="btn-quality" title="切換畫質模式">
-              <span aria-hidden="true">✨</span><span id="quality-label">超高</span>
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4L12 2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+              </svg>
+              <span id="quality-label">超高</span>
             </button>
           </div>
           <div class="radar-wrap" title="迷你雷達：金色方形是魔法大門，亮點是元素卡">
@@ -82,7 +106,7 @@
             <div class="reticle-dot"></div>
           </div>
           <div class="lock-prompt hidden" id="lock-prompt">
-            ✨ 輕點右半區吸取 <strong id="lock-symbol">Ba</strong>
+            輕點右半區吸取 <strong id="lock-symbol">Ba</strong>
           </div>
         </div>
 
@@ -101,7 +125,7 @@
         <!-- 底部中央：非遮擋式元素科普卡 & 傳送門快捷按鈕 -->
         <div class="bottom-dock">
           <button type="button" class="portal-shortcut hidden" id="btn-enter-portal">
-            ✨ 密碼門已開啟！點擊進入傳送門
+            密碼門已開啟！點擊進入傳送門
           </button>
 
           <div class="science-toast hidden" id="science-toast" role="status" aria-live="polite">
@@ -120,37 +144,44 @@
         </div>
       </div>
 
-      <!-- 開場歡迎覆蓋層（透視後方即時運算的 3D 童話草地與密碼大門） -->
+      <!-- 開場歡迎覆蓋層（透視後方即時運算的 3D 化學探索樂園與密碼大門） -->
       <div class="overlay" id="start-overlay">
         <div class="modal-card start-card">
           <h1>元素密碼門大冒險</h1>
           <p class="modal-lead">
-            觀察魔法大門旁的 3D 線索道具猜出英文單字，在陽光草地上隔空吸取化學元素卡，解鎖旋轉傳送門！
+            在分子雕塑與實驗燒瓶環繞的化學花園裡，觀察大門旁的 3D 線索道具猜出英文單字，隔空吸取全息元素卡打開魔法傳送門！
           </p>
           <div class="howto-grid">
             <div class="howto-item">
-              <span class="howto-icon" aria-hidden="true">🕹️</span>
+              <svg class="howto-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" />
+                <path d="M12 7v10M7 12h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
               <div>
                 <strong>自由探索</strong>
                 <span>左下搖桿或 WASD 走動，拖曳右半螢幕轉動視角</span>
               </div>
             </div>
             <div class="howto-item">
-              <span class="howto-icon" aria-hidden="true">🪄</span>
+              <svg class="howto-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 2l2.2 5.8L20 10l-5.8 2.2L12 18l-2.2-5.8L4 10l5.8-2.2L12 2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+              </svg>
               <div>
                 <strong>隔空吸取</strong>
                 <span>瞄準元素卡後輕點右半區、直接點卡片或按空白鍵</span>
               </div>
             </div>
             <div class="howto-item">
-              <span class="howto-icon" aria-hidden="true">🧪</span>
+              <svg class="howto-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 3h6M10 3v5.5L5.2 17.6A2 2 0 0 0 7 20.5h10a2 2 0 0 0 1.8-2.9L14 8.5V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
               <div>
                 <strong>邊玩邊學</strong>
                 <span>每張元素卡都有小學生生活科普，按順序拼出密碼開門</span>
               </div>
             </div>
           </div>
-          <button type="button" class="primary-btn" id="btn-start">開始 3D 魔法冒險</button>
+          <button type="button" class="primary-btn" id="btn-start">開始 3D 化學冒險</button>
         </div>
       </div>
 
@@ -160,7 +191,11 @@
           <div class="clear-word-row">
             <h2 id="clear-title">第 1 關通關！</h2>
             <button type="button" class="speak-btn" id="btn-speak-word" title="聽英文發音">
-              🔊 聽發音
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M11 5L6 9H3v6h3l5 4V5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                <path d="M15.5 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+              <span>聽發音</span>
             </button>
           </div>
           <div class="solved-word-banner" id="clear-word-banner">BANANA（香蕉）</div>
@@ -176,10 +211,16 @@
       <!-- 全部通關黃金獎盃總覽視窗 -->
       <div class="overlay hidden" id="victory-overlay">
         <div class="modal-card victory-card">
-          <div class="trophy-art" aria-hidden="true">🏆</div>
+          <div class="trophy-art" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="68" height="68">
+              <path d="M18 12h28v16c0 9.5-6.2 17-14 17s-14-7.5-14-17V12z" fill="#fbbf24" stroke="#b45309" stroke-width="3" />
+              <path d="M18 16H10c0 8 4 12 8 12M46 16h8c0 8-4 12-8 12" fill="none" stroke="#d97706" stroke-width="3.5" stroke-linecap="round" />
+              <path d="M32 45v8M22 53h20" stroke="#b45309" stroke-width="4" stroke-linecap="round" />
+            </svg>
+          </div>
           <h2>小小化學大冒險家！全部通關！</h2>
           <p class="modal-lead">
-            你成功解開了 4 座魔法密碼大門，以下是你在冒險中探索並收集的化學元素圖鑑：
+            你成功解開了 4 座元素密碼聖殿，以下是你在冒險中探索並收集的化學元素圖鑑：
           </p>
           <div class="victory-grid" id="victory-elements-grid"></div>
           <button type="button" class="primary-btn" id="btn-replay">再玩一次冒險</button>

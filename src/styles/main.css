@@ -256,7 +256,35 @@ body,
 
 .hud-btn.icon-only {
   padding: 8px 11px;
-  font-size: 1rem;
+}
+
+.ui-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.hud-btn .icon-sound-off,
+.hud-btn.is-muted .icon-sound-on {
+  display: none;
+}
+
+.hud-btn.is-muted .icon-sound-off {
+  display: block;
+}
+
+.howto-svg {
+  width: 28px;
+  height: 28px;
+  color: #0284c7;
+  flex-shrink: 0;
+}
+
+.speak-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .radar-wrap {

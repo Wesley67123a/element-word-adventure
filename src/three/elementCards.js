@@ -267,18 +267,18 @@ export class ElementCardManager {
     mat.color = new THREE.Color(colorHex);
     const sprite = new THREE.Sprite(mat);
     sprite.position.copy(pos);
-    const sz = 0.34 + Math.random() * 0.28;
+    const sz = 0.16 + Math.random() * 0.14;
     sprite.scale.set(sz, sz, 1);
     this.scene.add(sprite);
     this.trails.push({
       sprite,
       vel: new THREE.Vector3(
-        (Math.random() - 0.5) * 1.4,
-        0.5 + Math.random() * 1.1,
-        (Math.random() - 0.5) * 1.4
+        (Math.random() - 0.5) * 1.1,
+        0.35 + Math.random() * 0.7,
+        (Math.random() - 0.5) * 1.1
       ),
       life: 0,
-      maxLife: 0.55 + Math.random() * 0.25,
+      maxLife: 0.42 + Math.random() * 0.2,
     });
   }
 
@@ -333,19 +333,19 @@ export class ElementCardManager {
       const isLocked = entry.uid === this.lockedUid;
       const isHinted = this.hintedSymbol && entry.symbol === this.hintedSymbol;
 
-      entry.cardHolder.position.y = 2.05 + Math.sin(elapsed * 2.1 + entry.phase) * 0.24;
+      entry.cardHolder.position.y = 2.02 + Math.sin(elapsed * 1.35 + entry.phase) * 0.1;
       if (cameraPos) {
         const faceAngle = Math.atan2(
           cameraPos.x - entry.homePos.x,
           cameraPos.z - entry.homePos.z
         );
-        const sway = Math.sin(elapsed * (isLocked ? 2.4 : 1.35) + entry.phase) * 0.28;
+        const sway = Math.sin(elapsed * (isLocked ? 1.6 : 0.85) + entry.phase) * 0.16;
         entry.cardHolder.rotation.y = faceAngle + sway;
       } else {
-        entry.cardHolder.rotation.y = elapsed * (isLocked ? 1.5 : 0.72) + entry.phase;
+        entry.cardHolder.rotation.y = elapsed * (isLocked ? 1.1 : 0.45) + entry.phase;
       }
 
-      const targetScale = isLocked ? 1.18 : isHinted ? 1.1 + Math.sin(elapsed * 6) * 0.08 : 1.0;
+      const targetScale = isLocked ? 1.14 : isHinted ? 1.07 + Math.sin(elapsed * 4.2) * 0.04 : 1.0;
       const curScale = entry.cardHolder.scale.x;
       entry.cardHolder.scale.setScalar(curScale + (targetScale - curScale) * Math.min(1, dt * 10));
 

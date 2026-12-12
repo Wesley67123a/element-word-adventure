@@ -300,11 +300,11 @@ export function drawGateMarqueeCanvas(canvas, slots, levelNum, unlocked) {
 
   // Header status text
   ctx.fillStyle = unlocked ? '#99f6e4' : '#fde68a';
-  ctx.font = '800 44px "Noto Sans TC", system-ui, sans-serif';
+  ctx.font = '800 42px "Noto Sans TC", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(
-    unlocked ? `✨ 第 ${levelNum} 關密碼解開！請進入傳送門 ✨` : `🔒 第 ${levelNum} 關 魔法密碼門`,
+    unlocked ? `第 ${levelNum} 關密碼解開 · 請進入傳送門` : `第 ${levelNum} 關 · 元素密碼聖殿`,
     w / 2,
     66
   );
@@ -382,10 +382,10 @@ export function createRiddleSignTexture(level) {
 
   // Header badge
   ctx.fillStyle = '#b45309';
-  ctx.font = '800 44px "Noto Sans TC", system-ui, sans-serif';
+  ctx.font = '800 42px "Noto Sans TC", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`🔍 第 ${level.id} 關 現場謎語線索`, 512, 118);
+  ctx.fillText(`第 ${level.id} 關 · 現場謎語線索`, 512, 118);
 
   // Riddle lines (wrap gently around 12 chars for clean tablet legibility)
   ctx.fillStyle = '#1e293b';

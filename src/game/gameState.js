@@ -192,7 +192,7 @@ export class GameState {
     if (status === 'mismatch') {
       return {
         stage: this.hintStage,
-        text: '目前的順序不太對喔！先按右上角「↩ 退回」把剛才的元素放回去吧！',
+        text: '目前的順序不太對喔！先按右上角「退回」把剛才的元素放回去吧。',
         highlightSymbol: null,
       };
     }

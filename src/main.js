@@ -84,21 +84,21 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.02;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2('#d5f0ff', 0.0085);
+scene.fog = new THREE.FogExp2('#c8e8f8', 0.0068);
 
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.15, 240);
 
-// Sunlit Three-Point Outdoor Lighting
-const hemiLight = new THREE.HemisphereLight('#bfe9ff', '#5f9e49', 0.85);
+// Clear Key Light + Preserved Shadow Side (明確主光保留暗部＋統一冷暖對比)
+const hemiLight = new THREE.HemisphereLight('#b6e3ff', '#4b7a42', 0.62);
 scene.add(hemiLight);
 
-const sunDir = new THREE.Vector3(24, 34, 18);
-const sunLight = new THREE.DirectionalLight('#fff6dc', 2.15);
+const sunDir = new THREE.Vector3(24, 32, 18);
+const sunLight = new THREE.DirectionalLight('#fff2d2', 2.35);
 sunLight.position.copy(sunDir);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.width = 2048;
@@ -110,18 +110,18 @@ sunLight.shadow.camera.left = -shadowBound;
 sunLight.shadow.camera.right = shadowBound;
 sunLight.shadow.camera.top = shadowBound;
 sunLight.shadow.camera.bottom = -shadowBound;
-sunLight.shadow.bias = -0.00035;
-sunLight.shadow.normalBias = 0.038;
+sunLight.shadow.bias = -0.00025;
+sunLight.shadow.normalBias = 0.028;
 scene.add(sunLight);
 
-// Soft cool sky bounce fill light from opposite angle
-const fillLight = new THREE.DirectionalLight('#9ad8ff', 0.52);
+// Restrained cool sky bounce fill light so shadow sides retain depth
+const fillLight = new THREE.DirectionalLight('#8cc8f5', 0.36);
 fillLight.position.set(-22, 16, -24);
 scene.add(fillLight);
 
 // PMREM Environment Map (1024x512 procedural sky/clouds/sun reflection)
 scene.environment = createFairytaleEnvMap(renderer);
-scene.environmentIntensity = 0.92;
+scene.environmentIntensity = 0.88;
 
 // Sky Dome Shader
 const skyDome = createFairytaleSkyDome(sunDir);
@@ -132,9 +132,9 @@ const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.32, // subtle fairytale glow strength
-  0.52, // soft radius
-  0.88 // high threshold so daylight meadow stays razor crisp
+  0.2,
+  0.42,
+  0.9
 );
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
@@ -232,13 +232,13 @@ function showScienceToast(elementInfo, status) {
   scienceToastEl.classList.remove('hidden', 'ok', 'warn');
   if (status === 'solved') {
     scienceToastEl.classList.add('ok');
-    toastStatusEl.textContent = '🎉 密碼解開！大門開啟！';
+    toastStatusEl.textContent = '密碼解開！大門已開啟';
   } else if (status === 'progress') {
     scienceToastEl.classList.add('ok');
-    toastStatusEl.textContent = '✅ 密碼正確前進中！';
+    toastStatusEl.textContent = '密碼正確前進中';
   } else {
     scienceToastEl.classList.add('warn');
-    toastStatusEl.textContent = '💡 這個順序不對喔，可按 ↩ 退回';
+    toastStatusEl.textContent = '順序不對喔，可按「退回」';
   }
 
   if (toastTimer) clearTimeout(toastTimer);
@@ -320,7 +320,7 @@ function triggerLevelClear() {
     return;
   }
 
-  clearTitleEl.textContent = `✨ 第 ${result.level.id} 關通關！`;
+  clearTitleEl.textContent = `第 ${result.level.id} 關通關！`;
   clearWordBannerEl.textContent = `${result.level.targetWord}（${result.level.meaningZh}）`;
   clearElementsListEl.innerHTML = result.usedElements
     .map(
@@ -437,7 +437,9 @@ btnReset.addEventListener('click', () => {
 
 btnMute.addEventListener('click', () => {
   const muted = sound.toggleMute();
-  btnMute.textContent = muted ? '🔇' : '🔊';
+  btnMute.classList.toggle('is-muted', muted);
+  btnMute.setAttribute('aria-pressed', String(muted));
+  btnMute.title = muted ? '開啟音效' : '靜音';
 });
 
 btnQuality.addEventListener('click', () => {
