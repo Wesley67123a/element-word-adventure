@@ -281,7 +281,7 @@ export function createElementCardTexture(elementInfo, maxAniso = 8) {
   roundRect(w - 372, 112, 270, 90, 32);
   ctx.fill();
   ctx.fillStyle = '#ffffff';
-  ctx.font = '700 40px "Noto Sans TC", system-ui, sans-serif';
+  ctx.font = '700 40px "Cubic11", "Fredoka", sans-serif';
   ctx.fillText(elementInfo.category, w - 237, 158);
 
   // Giant bold Chemical Symbol with crisp drop shadow
@@ -306,7 +306,7 @@ export function createElementCardTexture(elementInfo, maxAniso = 8) {
   ctx.stroke();
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '900 108px "Noto Sans TC", system-ui, sans-serif';
+  ctx.font = '900 108px "Cubic11", "Fredoka", sans-serif';
   ctx.fillText(elementInfo.zhName, w * 0.5, h - 242);
 
   ctx.fillStyle = elementInfo.accent;
@@ -341,7 +341,7 @@ export function drawGateMarqueeCanvas(canvas, slots, levelNum, unlocked) {
 
   // Header status text
   ctx.fillStyle = unlocked ? '#99f6e4' : '#fde68a';
-  ctx.font = '800 42px "Noto Sans TC", system-ui, sans-serif';
+  ctx.font = '800 42px "Cubic11", "Fredoka", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(
@@ -418,40 +418,75 @@ export function createRiddleSignTexture(level) {
   ctx.roundRect(42, 42, 940, 428, 36);
   ctx.fill();
   ctx.lineWidth = 10;
-  ctx.strokeStyle = '#d97706';
+  ctx.strokeStyle = '#92400e';
   ctx.stroke();
 
+  // Subtle parchment grain speckles & 4 brass corner rivets
+  ctx.fillStyle = 'rgba(120, 74, 28, 0.06)';
+  for (let i = 0; i < 160; i++) {
+    const gx = 56 + ((i * 197) % 912);
+    const gy = 56 + ((i * 131) % 400);
+    ctx.fillRect(gx, gy, 6, 3);
+  }
+  [
+    [76, 76],
+    [948, 76],
+    [76, 436],
+    [948, 436],
+  ].forEach(([rx, ry]) => {
+    ctx.fillStyle = '#b45309';
+    ctx.beginPath();
+    ctx.arc(rx, ry, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath();
+    ctx.arc(rx - 3, ry - 3, 4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
   // Header badge
-  ctx.fillStyle = '#b45309';
-  ctx.font = '800 42px "Noto Sans TC", system-ui, sans-serif';
+  ctx.fillStyle = '#9a3412';
+  ctx.font = '700 38px "Cubic11", "Fredoka", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`第 ${level.id} 關 · 現場謎語線索`, 512, 118);
+  ctx.fillText(`第 ${level.id} 關 · 現場謎語線索`, 512, 110);
 
-  // Riddle lines (wrap gently around 12 chars for clean tablet legibility)
-  ctx.fillStyle = '#1e293b';
-  ctx.font = '900 58px "Noto Sans TC", system-ui, sans-serif';
-  const text = level.riddle;
-  const commaIdx = text.indexOf('，');
-  if (commaIdx > 0) {
-    ctx.fillText(text.slice(0, commaIdx + 1), 512, 224);
-    ctx.fillText(text.slice(commaIdx + 1), 512, 304);
-  } else {
-    ctx.fillText(text, 512, 260);
+  // Auto-wrap riddle lines cleanly within 820px maxWidth (prevents any overflow!)
+  ctx.fillStyle = '#291c0e';
+  const fontSize = level.riddle.length > 24 ? 38 : 46;
+  ctx.font = `700 ${fontSize}px "Cubic11", "Fredoka", sans-serif`;
+  const maxWidth = 820;
+  const lines = [];
+  let currentLine = '';
+  for (const ch of level.riddle) {
+    const testLine = currentLine + ch;
+    if (ctx.measureText(testLine).width > maxWidth && currentLine.length > 0) {
+      lines.push(currentLine);
+      currentLine = ch;
+    } else {
+      currentLine = testLine;
+    }
   }
+  if (currentLine) lines.push(currentLine);
+
+  const lineHeight = fontSize + 16;
+  const startY = 238 - ((lines.length - 1) * lineHeight) / 2;
+  lines.slice(0, 3).forEach((line, idx) => {
+    ctx.fillText(line, 512, startY + idx * lineHeight);
+  });
 
   // Letter count mystery pill
   ctx.fillStyle = '#fef3c7';
   ctx.beginPath();
-  ctx.roundRect(256, 364, 512, 74, 37);
+  ctx.roundRect(196, 368, 632, 68, 16);
   ctx.fill();
   ctx.lineWidth = 4;
-  ctx.strokeStyle = '#f59e0b';
+  ctx.strokeStyle = '#b45309';
   ctx.stroke();
 
-  ctx.fillStyle = '#92400e';
-  ctx.font = '800 36px "Noto Sans TC", system-ui, sans-serif';
-  ctx.fillText('至少 2 張元素卡 · 拼出任意英文單字！', 512, 402);
+  ctx.fillStyle = '#78350f';
+  ctx.font = '700 32px "Cubic11", "Fredoka", sans-serif';
+  ctx.fillText('至少 2 張元素卡 · 拼出任意英文單字！', 512, 403);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

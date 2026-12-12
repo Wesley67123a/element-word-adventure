@@ -299,11 +299,19 @@ export function buildGateAndClueArea(scene, textures) {
   const signWoodMat = new THREE.MeshStandardMaterial({
     map: textures.woodSign.map,
     normalMap: textures.woodSign.normalMap,
-    normalScale: new THREE.Vector2(0.85, 0.85),
+    normalScale: new THREE.Vector2(0.55, 0.55),
     roughnessMap: textures.woodSign.roughnessMap,
-    roughness: 0.78,
+    roughness: 0.8,
   });
-  const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 2.05, 8), signWoodMat);
+  const signPostMat = new THREE.MeshStandardMaterial({
+    map: textures.bark.map,
+    normalMap: textures.bark.normalMap,
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    roughnessMap: textures.bark.roughnessMap,
+    color: '#9c7349',
+    roughness: 0.86,
+  });
+  const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 2.05, 10), signPostMat);
   signPost.position.set(0, 1.02, -0.14);
   signPost.castShadow = true;
   signGroup.add(signPost);
