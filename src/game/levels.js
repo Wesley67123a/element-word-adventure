@@ -66,26 +66,6 @@ export const LEVELS = [
       { x: 14.0, z: 14.0 },
     ],
   },
-  {
-    id: 4,
-    targetWord: 'CAFE',
-    meaningZh: '咖啡廳',
-    clueTitle: '冒著熱氣的大咖啡杯',
-    riddle: '喝飲料配小點心，悠閒休息的小店！',
-    propType: 'cafe',
-    required: ['Ca', 'Fe'],
-    distractors: ['C', 'Ag', 'Ti', 'B', 'F', 'He'],
-    spawnSlots: [
-      { x: -9.0, z: 11.0 },
-      { x: 9.0, z: 11.0 },
-      { x: -11.5, z: 2.0 },
-      { x: 11.5, z: 2.0 },
-      { x: -10.5, z: -6.0 },
-      { x: 10.5, z: -6.0 },
-      { x: -14.5, z: 14.0 },
-      { x: 14.5, z: 14.0 },
-    ],
-  },
 ];
 
 /**

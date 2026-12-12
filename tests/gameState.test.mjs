@@ -4,8 +4,8 @@ import { ELEMENTS, getElementInfo } from '../src/game/elements.js';
 import { LEVELS } from '../src/game/levels.js';
 import { GameState } from '../src/game/gameState.js';
 
-test('all 4 levels have matching required elements and complete element encyclopedia entries', () => {
-  assert.equal(LEVELS.length, 4);
+test('all 3 levels have matching required elements and complete element encyclopedia entries', () => {
+  assert.equal(LEVELS.length, 3);
   for (const level of LEVELS) {
     const joined = level.required.join('').toUpperCase();
     assert.equal(joined, level.targetWord.toUpperCase());
@@ -115,5 +115,5 @@ test('completing all 4 levels via submitAnswer earns all 4 keys and marks gameCo
     }
   }
 
-  assert.equal(gs.earnedKeys.size, 4);
+  assert.equal(gs.earnedKeys.size, 3);
 });

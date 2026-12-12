@@ -113,47 +113,70 @@ export function buildFairytaleWorld(scene, textures) {
   meadow.receiveShadow = true;
   worldGroup.add(meadow);
 
-  // 2. 遠方連綿綠丘（套用山丘專屬 Albedo + Normal PBR 貼圖，提升遠景質感）
+  // 2. 遠方連綿尖峰山脈（有稜線尖頂＋專屬山丘 Albedo + Normal PBR 貼圖）
   const hillMatNear = new THREE.MeshStandardMaterial({
     map: textures.hill.map,
     normalMap: textures.hill.normalMap,
-    normalScale: new THREE.Vector2(0.65, 0.65),
-    color: '#d8edd4',
-    roughness: 0.92,
-    metalness: 0.0,
+    normalScale: new THREE.Vector2(1.05, 1.05),
+    color: '#d4ebd0',
+    roughness: 0.9,
+    metalness: 0.02,
   });
   const hillMatFar = new THREE.MeshStandardMaterial({
     map: textures.hill.map,
     normalMap: textures.hill.normalMap,
-    normalScale: new THREE.Vector2(0.45, 0.45),
-    color: '#cbe8de',
-    roughness: 0.95,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    color: '#b7decb',
+    roughness: 0.94,
     metalness: 0.0,
   });
 
-  for (let i = 0; i < 20; i++) {
-    const angle = (i / 20) * Math.PI * 2 + (rand() - 0.5) * 0.14;
-    const dist = 64 + rand() * 12;
-    const radius = 13 + rand() * 5;
-    const height = 6.5 + rand() * 5.5;
-    const hillGeo = new THREE.SphereGeometry(radius, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5);
-    const hill = new THREE.Mesh(hillGeo, i % 2 === 0 ? hillMatNear : hillMatFar);
-    hill.scale.set(1.25, height / radius, 1.0);
-    hill.position.set(Math.cos(angle) * dist, -0.4, Math.sin(angle) * dist);
-    hill.receiveShadow = true;
-    worldGroup.add(hill);
+  function createPeakedMountainGeo(radius, height, seedOffset) {
+    const geo = new THREE.ConeGeometry(radius, height, 8, 4);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      // Keep peak tip centered & sharp, subtly roughen mid-slope ridges
+      const hFrac = (vy + height * 0.5) / height;
+      if (hFrac > 0.05 && hFrac < 0.92) {
+        const ridge = Math.sin(vx * 0.45 + seedOffset) * Math.cos(vz * 0.45 - seedOffset) * (1 - hFrac) * 1.35;
+        pos.setX(i, vx + ridge);
+        pos.setZ(i, vz - ridge * 0.8);
+      }
+    }
+    geo.computeVertexNormals();
+    return geo;
   }
 
-  for (let i = 0; i < 16; i++) {
-    const angle = (i / 16) * Math.PI * 2 + 0.18;
-    const dist = 88 + rand() * 14;
-    const radius = 18 + rand() * 8;
-    const height = 11 + rand() * 8;
-    const hillGeo = new THREE.SphereGeometry(radius, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
-    const hill = new THREE.Mesh(hillGeo, hillMatFar);
-    hill.scale.set(1.35, height / radius, 1.1);
-    hill.position.set(Math.cos(angle) * dist, -0.8, Math.sin(angle) * dist);
-    worldGroup.add(hill);
+  for (let i = 0; i < 24; i++) {
+    const angle = (i / 24) * Math.PI * 2 + (rand() - 0.5) * 0.12;
+    const dist = 62 + rand() * 10;
+    const radius = 11 + rand() * 5;
+    const height = 13 + rand() * 8;
+    const mountain = new THREE.Mesh(
+      createPeakedMountainGeo(radius, height, i * 1.7),
+      i % 2 === 0 ? hillMatNear : hillMatFar
+    );
+    mountain.position.set(Math.cos(angle) * dist, height * 0.46, Math.sin(angle) * dist);
+    mountain.rotation.y = rand() * Math.PI;
+    mountain.receiveShadow = true;
+    worldGroup.add(mountain);
+  }
+
+  for (let i = 0; i < 20; i++) {
+    const angle = (i / 20) * Math.PI * 2 + 0.16;
+    const dist = 84 + rand() * 14;
+    const radius = 15 + rand() * 7;
+    const height = 22 + rand() * 12;
+    const mountain = new THREE.Mesh(
+      createPeakedMountainGeo(radius, height, i * 2.3 + 5),
+      hillMatFar
+    );
+    mountain.position.set(Math.cos(angle) * dist, height * 0.46, Math.sin(angle) * dist);
+    mountain.rotation.y = rand() * Math.PI;
+    worldGroup.add(mountain);
   }
 
   // 3. 鵝卵石大道 + 大門圓形廣場 + 倒角六角苯環石板路緣
