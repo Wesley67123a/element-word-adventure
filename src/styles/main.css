@@ -858,7 +858,7 @@ body,
   }
 
   .hud-top-left {
-    max-width: 170px;
+    max-width: calc(100vw - 230px);
   }
 
   .riddle-card {
@@ -866,7 +866,7 @@ body,
   }
 
   .hud-top-center {
-    top: max(60px, calc(env(safe-area-inset-top) + 48px));
+    top: max(94px, calc(env(safe-area-inset-top) + 82px));
     max-width: calc(100vw - 24px);
     width: calc(100vw - 24px);
   }

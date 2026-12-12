@@ -74,17 +74,17 @@ const radar = new MiniRadar(document.getElementById('radar-canvas'));
 // 2. THREE.JS HIGH-FPS RENDERER, LIGHTING & PMREM
 // =========================================================================
 const isMobileDevice = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 1024;
-let ultraQuality = !isMobileDevice;
+let ultraQuality = true;
 
 const getTargetDPR = () => {
   const nativeDPR = window.devicePixelRatio || 1;
-  if (ultraQuality) return Math.min(nativeDPR, isMobileDevice ? 1.65 : 2.0);
-  return Math.min(nativeDPR, 1.15);
+  if (ultraQuality) return Math.min(nativeDPR, 2.0);
+  return Math.min(nativeDPR, 1.5);
 };
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
-  antialias: !isMobileDevice,
+  antialias: true,
   powerPreference: 'high-performance',
 });
 renderer.setPixelRatio(getTargetDPR());
