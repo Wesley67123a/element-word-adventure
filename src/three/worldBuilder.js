@@ -97,8 +97,8 @@ export function buildFairytaleWorld(scene, textures) {
     worldGroup.add(decal);
   }
 
-  // 1. 主探索草地（統一溫潤自然綠調，高粗糙度不泛白）
-  const meadowGeo = new THREE.CircleGeometry(WORLD_RADIUS + 4, 72);
+  // 1. 主探索草地（延伸至半徑 95 單位，確保外圍樹林穩穩立於地面不懸空）
+  const meadowGeo = new THREE.CircleGeometry(95, 72);
   meadowGeo.rotateX(-Math.PI / 2);
   const meadowMat = new THREE.MeshStandardMaterial({
     map: textures.grass.map,
@@ -113,7 +113,7 @@ export function buildFairytaleWorld(scene, textures) {
   meadow.receiveShadow = true;
   worldGroup.add(meadow);
 
-  // 2. 遠方連綿綠丘（區分遠近層次，柔和空氣透視色階）
+  // 2. 遠方連綿綠丘（推遠至半徑 62+ 之外，絕不穿模掩埋外圍樹幹）
   const hillMatNear = new THREE.MeshStandardMaterial({
     color: '#5ca05b',
     roughness: 0.94,
@@ -125,12 +125,12 @@ export function buildFairytaleWorld(scene, textures) {
     metalness: 0.0,
   });
 
-  for (let i = 0; i < 22; i++) {
-    const angle = (i / 22) * Math.PI * 2 + (rand() - 0.5) * 0.14;
-    const dist = 48 + rand() * 14;
-    const radius = 14 + rand() * 9;
-    const height = 6 + rand() * 6.5;
-    const hillGeo = new THREE.SphereGeometry(radius, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  for (let i = 0; i < 20; i++) {
+    const angle = (i / 20) * Math.PI * 2 + (rand() - 0.5) * 0.14;
+    const dist = 64 + rand() * 12;
+    const radius = 13 + rand() * 5;
+    const height = 6.5 + rand() * 5.5;
+    const hillGeo = new THREE.SphereGeometry(radius, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5);
     const hill = new THREE.Mesh(hillGeo, i % 2 === 0 ? hillMatNear : hillMatFar);
     hill.scale.set(1.25, height / radius, 1.0);
     hill.position.set(Math.cos(angle) * dist, -0.4, Math.sin(angle) * dist);
@@ -140,13 +140,13 @@ export function buildFairytaleWorld(scene, textures) {
 
   for (let i = 0; i < 16; i++) {
     const angle = (i / 16) * Math.PI * 2 + 0.18;
-    const dist = 78 + rand() * 18;
-    const radius = 22 + rand() * 14;
-    const height = 12 + rand() * 10;
-    const hillGeo = new THREE.SphereGeometry(radius, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    const dist = 88 + rand() * 14;
+    const radius = 18 + rand() * 8;
+    const height = 11 + rand() * 8;
+    const hillGeo = new THREE.SphereGeometry(radius, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
     const hill = new THREE.Mesh(hillGeo, hillMatFar);
-    hill.scale.set(1.4, height / radius, 1.1);
-    hill.position.set(Math.cos(angle) * dist, -1.0, Math.sin(angle) * dist);
+    hill.scale.set(1.35, height / radius, 1.1);
+    hill.position.set(Math.cos(angle) * dist, -0.8, Math.sin(angle) * dist);
     worldGroup.add(hill);
   }
 
@@ -741,7 +741,7 @@ export function buildFairytaleWorld(scene, textures) {
   for (let i = 0; i < treeCount; i++) {
     const angle = (i / treeCount) * Math.PI * 2 + (rand() - 0.5) * 0.08;
     const isInner = i % 6 === 0;
-    const dist = isInner ? 28.0 + rand() * 3.8 : 37.5 + rand() * 11.0;
+    const dist = isInner ? 28.0 + rand() * 3.8 : 36.5 + rand() * 6.8;
     const tx = Math.cos(angle) * dist;
     const tz = Math.sin(angle) * dist;
 
