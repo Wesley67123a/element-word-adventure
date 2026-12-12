@@ -41,14 +41,23 @@ function createMonsterLabelTexture(monsterDef) {
  * 管理 3D 化學反應小怪獸、浮動弱點標牌、元素能量彈投擲與反應粒子特效
  */
 export class MonsterManager {
-  constructor(scene, glowTex) {
+  constructor(scene, glowTex, textures = null) {
     this.scene = scene;
     this.glowTex = glowTex;
+    this.textures = textures;
     this.monsters = new Map();
     this.projectiles = [];
     this.bursts = [];
     this.labelCache = new Map();
     this.lockedUid = null;
+    this.texSets = textures
+      ? {
+          acid_slime: textures.monsterSlime,
+          rust_golem: textures.monsterRust,
+          fire_imp: textures.monsterFire,
+          static_balloon: textures.monsterStatic,
+        }
+      : {};
   }
 
   getLabelTex(typeId) {
@@ -79,43 +88,60 @@ export class MonsterManager {
       const bodyGroup = new THREE.Group();
       root.add(bodyGroup);
 
+      const texSet = this.texSets[def.type];
       const bodyMat = new THREE.MeshStandardMaterial({
-        color: mInfo.color,
+        map: texSet?.map || null,
+        normalMap: texSet?.normalMap || null,
+        normalScale: new THREE.Vector2(0.9, 0.9),
+        color: texSet?.map ? '#ffffff' : mInfo.color,
         emissive: mInfo.color,
-        emissiveIntensity: 0.2,
-        roughness: 0.28,
-        metalness: 0.12,
+        emissiveIntensity: def.type === 'fire_imp' ? 0.36 : 0.16,
+        roughness: def.type === 'rust_golem' ? 0.55 : 0.24,
+        metalness: def.type === 'rust_golem' ? 0.45 : 0.1,
       });
       const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
       const pupilMat = new THREE.MeshBasicMaterial({ color: '#0f172a' });
 
-      // Cute distinct silhouette per chemical monster type
+      // Cute distinct silhouette per chemical monster type + orbiting secondary ring
       let hitTarget = null;
+      let orbitRing = null;
       if (def.type === 'acid_slime') {
-        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.82, 16, 12), bodyMat);
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.84, 18, 14), bodyMat);
         dome.scale.set(1.12, 0.85, 1.05);
         dome.position.y = 0.68;
         dome.castShadow = true;
         bodyGroup.add(dome);
         hitTarget = dome;
       } else if (def.type === 'rust_golem') {
-        const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(0.86, 0), bodyMat);
-        torso.position.y = 0.9;
+        const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(0.88, 0), bodyMat);
+        torso.position.y = 0.92;
         torso.castShadow = true;
         bodyGroup.add(torso);
         hitTarget = torso;
+        orbitRing = new THREE.Mesh(
+          new THREE.TorusGeometry(1.15, 0.045, 6, 24),
+          new THREE.MeshStandardMaterial({ color: '#fbbf24', metalness: 0.8, roughness: 0.25 })
+        );
+        orbitRing.position.y = 0.92;
+        bodyGroup.add(orbitRing);
       } else if (def.type === 'fire_imp') {
-        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.45, 10), bodyMat);
+        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.78, 1.5, 12), bodyMat);
         flame.position.y = 0.85;
         flame.castShadow = true;
         bodyGroup.add(flame);
         hitTarget = flame;
       } else {
-        const balloon = new THREE.Mesh(new THREE.SphereGeometry(0.82, 16, 14), bodyMat);
+        const balloon = new THREE.Mesh(new THREE.SphereGeometry(0.84, 18, 14), bodyMat);
         balloon.position.y = 1.25;
         balloon.castShadow = true;
         bodyGroup.add(balloon);
         hitTarget = balloon;
+        orbitRing = new THREE.Mesh(
+          new THREE.TorusGeometry(1.12, 0.035, 6, 24),
+          new THREE.MeshBasicMaterial({ color: '#ddd6fe' })
+        );
+        orbitRing.position.y = 1.25;
+        bodyGroup.add(orbitRing);
       }
 
       hitTarget.userData.monsterUid = def.uid;
@@ -163,6 +189,8 @@ export class MonsterManager {
         homeZ: def.z,
         root,
         bodyGroup,
+        bodyMat,
+        orbitRing,
         hitTarget,
         phase: idx * 2.1,
         defeated: false,
@@ -273,13 +301,47 @@ export class MonsterManager {
   }
 
   update(elapsed, dt, cameraPos) {
-    // 1. Gentle patrol & face player
+    // Real-time UV texture animation on monster skins
+    if (this.texSets.acid_slime) {
+      this.texSets.acid_slime.map.offset.y = (elapsed * 0.24) % 1;
+      this.texSets.acid_slime.map.offset.x = Math.sin(elapsed * 0.9) * 0.08;
+      this.texSets.acid_slime.normalMap.offset.copy(this.texSets.acid_slime.map.offset);
+    }
+    if (this.texSets.fire_imp) {
+      this.texSets.fire_imp.map.offset.y = (-elapsed * 0.68) % 1;
+      this.texSets.fire_imp.map.offset.x = (elapsed * 0.16) % 1;
+      this.texSets.fire_imp.normalMap.offset.copy(this.texSets.fire_imp.map.offset);
+    }
+    if (this.texSets.rust_golem) {
+      this.texSets.rust_golem.map.offset.x = (elapsed * 0.05) % 1;
+      this.texSets.rust_golem.normalMap.offset.copy(this.texSets.rust_golem.map.offset);
+    }
+    if (this.texSets.static_balloon) {
+      this.texSets.static_balloon.map.offset.x = (elapsed * 0.42) % 1;
+      this.texSets.static_balloon.map.offset.y = (-elapsed * 0.34) % 1;
+      this.texSets.static_balloon.normalMap.offset.copy(this.texSets.static_balloon.map.offset);
+    }
+
+    // 1. Gentle patrol, squishy breathing & face player
     for (const m of this.monsters.values()) {
       if (m.defeated) continue;
       const px = m.homeX + Math.sin(elapsed * 0.7 + m.phase) * 1.4;
       const pz = m.homeZ + Math.cos(elapsed * 0.6 + m.phase) * 1.1;
       m.root.position.set(px, 0, pz);
       m.bodyGroup.position.y = Math.abs(Math.sin(elapsed * 2.6 + m.phase)) * 0.22;
+
+      if (m.type === 'acid_slime') {
+        const sq = 1 + Math.sin(elapsed * 3.8 + m.phase) * 0.08;
+        m.bodyGroup.scale.set(sq, 1 / sq, sq);
+      } else if (m.type === 'fire_imp') {
+        m.bodyMat.emissiveIntensity = 0.32 + Math.sin(elapsed * 8.5 + m.phase) * 0.14;
+      }
+
+      if (m.orbitRing) {
+        m.orbitRing.rotation.x = Math.sin(elapsed * 1.4 + m.phase) * 0.6;
+        m.orbitRing.rotation.y = elapsed * 1.6;
+      }
+
       if (cameraPos) {
         m.bodyGroup.rotation.y = Math.atan2(cameraPos.x - px, cameraPos.z - pz);
       }

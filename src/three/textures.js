@@ -92,6 +92,23 @@ export function loadPbrTextures(renderer) {
       normalMap: loadTex('./textures/wood_sign_normal.jpg', { repeat: [1.5, 1], srgb: false }),
       roughnessMap: loadTex('./textures/wood_sign_roughness.jpg', { repeat: [1.5, 1], srgb: false }),
     },
+    skyClouds: loadTex('./textures/sky_clouds.jpg', { repeat: [1, 1], srgb: false }),
+    monsterSlime: {
+      map: loadTex('./textures/monster_slime_albedo.jpg', { repeat: [1.5, 1.5], srgb: true }),
+      normalMap: loadTex('./textures/monster_slime_normal.jpg', { repeat: [1.5, 1.5], srgb: false }),
+    },
+    monsterRust: {
+      map: loadTex('./textures/monster_rust_albedo.jpg', { repeat: [1.4, 1.4], srgb: true }),
+      normalMap: loadTex('./textures/monster_rust_normal.jpg', { repeat: [1.4, 1.4], srgb: false }),
+    },
+    monsterFire: {
+      map: loadTex('./textures/monster_fire_albedo.jpg', { repeat: [1.5, 1.5], srgb: true }),
+      normalMap: loadTex('./textures/monster_fire_normal.jpg', { repeat: [1.5, 1.5], srgb: false }),
+    },
+    monsterStatic: {
+      map: loadTex('./textures/monster_static_albedo.jpg', { repeat: [1.5, 1.5], srgb: true }),
+      normalMap: loadTex('./textures/monster_static_normal.jpg', { repeat: [1.5, 1.5], srgb: false }),
+    },
   };
 }
 

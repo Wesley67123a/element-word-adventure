@@ -3,10 +3,11 @@ import * as THREE from 'three';
 /**
  * 1. 自訂 GLSL 太陽散射漸層天空穹頂 + 緩慢飄動手繪雲海
  */
-export function createFairytaleSkyDome(sunDirection) {
+export function createFairytaleSkyDome(sunDirection, cloudTex = null) {
   const skyUniforms = {
     uTime: { value: 0 },
     uSunDir: { value: sunDirection.clone().normalize() },
+    uCloudTex: { value: cloudTex },
     uZenithColor: { value: new THREE.Color('#2074df') },
     uMidSkyColor: { value: new THREE.Color('#6ec6ff') },
     uHorizonColor: { value: new THREE.Color('#fff1cf') },
@@ -28,38 +29,12 @@ export function createFairytaleSkyDome(sunDirection) {
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform vec3 uSunDir;
+      uniform sampler2D uCloudTex;
       uniform vec3 uZenithColor;
       uniform vec3 uMidSkyColor;
       uniform vec3 uHorizonColor;
       uniform vec3 uSunColor;
       varying vec3 vWorldDir;
-
-      float hash(vec2 p) {
-        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-      }
-
-      float noise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        vec2 u = f * f * (3.0 - 2.0 * f);
-        return mix(
-          mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
-          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
-          u.y
-        );
-      }
-
-      float fbm(vec2 p) {
-        float v = 0.0;
-        float a = 0.5;
-        mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-        for (int i = 0; i < 4; i++) {
-          v += a * noise(p);
-          p = rot * p * 2.05 + vec2(3.1, 1.7);
-          a *= 0.5;
-        }
-        return v;
-      }
 
       void main() {
         vec3 dir = normalize(vWorldDir);
@@ -76,24 +51,29 @@ export function createFairytaleSkyDome(sunDirection) {
         sky += uSunColor * halo;
         sky = mix(sky, vec3(1.0, 0.99, 0.92), disc);
 
-        // Stylized soft painterly drifting clouds above horizon
-        if (dir.y > 0.04) {
-          vec2 cloudUV = dir.xz / (dir.y + 0.24) * 1.15;
-          cloudUV += vec2(uTime * 0.012, uTime * 0.005);
-          float c1 = fbm(cloudUV);
-          float c2 = fbm(cloudUV * 2.1 - vec2(uTime * 0.008, 0.0));
-          float cloudMask = smoothstep(0.50, 0.78, c1 * 0.75 + c2 * 0.35);
-          cloudMask *= smoothstep(0.04, 0.24, dir.y) * (1.0 - smoothstep(0.75, 0.98, dir.y) * 0.35);
+        // Real-time drifting dual-layer cloud texture mapped seamlessly across sky dome
+        if (dir.y > 0.02) {
+          float azimuth = atan(dir.z, dir.x) / 6.2831853 + 0.5;
+          float lat = clamp(dir.y, 0.0, 1.0);
 
-          // Warm sunlit silver-gold cloud rim
-          vec3 cloudShadow = mix(vec3(0.80, 0.89, 0.98), vec3(0.96, 0.94, 0.90), pow(sunCos, 2.0));
+          vec2 uv1 = vec2(azimuth * 1.5 + uTime * 0.014, lat * 1.1 + uTime * 0.002);
+          vec2 uv2 = vec2(azimuth * 2.2 - uTime * 0.007, lat * 1.5 + 0.25);
+
+          vec3 cSample1 = texture2D(uCloudTex, uv1).rgb;
+          vec3 cSample2 = texture2D(uCloudTex, uv2).rgb;
+
+          float density = clamp(cSample1.r * 0.72 + cSample2.r * 0.42, 0.0, 1.0);
+          float cloudMask = smoothstep(0.18, 0.78, density);
+          cloudMask *= smoothstep(0.02, 0.22, dir.y) * (1.0 - smoothstep(0.78, 0.99, dir.y) * 0.35);
+
+          vec3 cloudShadow = mix(vec3(0.80, 0.90, 0.99), vec3(0.95, 0.94, 0.90), pow(sunCos, 2.0));
           vec3 cloudBright = mix(vec3(1.0, 0.99, 0.97), vec3(1.0, 0.95, 0.80), pow(sunCos, 3.0));
-          vec3 cloudCol = mix(cloudShadow, cloudBright, smoothstep(0.45, 0.85, c1 + sunCos * 0.25));
-          sky = mix(sky, cloudCol, cloudMask * 0.88);
+          vec3 cloudCol = mix(cloudShadow, cloudBright, clamp(cSample1.g + sunCos * 0.28, 0.0, 1.0));
+          sky = mix(sky, cloudCol, cloudMask * 0.90);
         }
 
         // Soft warm horizon mist
-        float mist = exp(-abs(dir.y) * 10.0) * 0.32;
+        float mist = exp(-abs(dir.y) * 10.0) * 0.30;
         sky = mix(sky, uHorizonColor, mist);
 
         gl_FragColor = vec4(sky, 1.0);

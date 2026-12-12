@@ -129,12 +129,13 @@ scene.add(fillLight);
 scene.environment = createFairytaleEnvMap(renderer);
 scene.environmentIntensity = 0.88;
 
-// Sky Dome Shader
-const skyDome = createFairytaleSkyDome(sunDir);
-scene.add(skyDome.mesh);
-
 // Load AI + Procedural PBR Textures & Build World
 const textures = loadPbrTextures(renderer);
+
+// Sky Dome Shader with real-time drifting cloud texture
+const skyDome = createFairytaleSkyDome(sunDir, textures.skyClouds);
+scene.add(skyDome.mesh);
+
 const world = buildFairytaleWorld(scene, textures);
 const gateArea = buildGateAndClueArea(scene, textures);
 const cardManager = new ElementCardManager(
@@ -143,7 +144,7 @@ const cardManager = new ElementCardManager(
   world.glowTex,
   textures
 );
-const monsterManager = new MonsterManager(scene, world.glowTex);
+const monsterManager = new MonsterManager(scene, world.glowTex, textures);
 qualityLabelEl.textContent = ultraQuality ? '高畫質' : '流暢';
 world.setGrassDensity(ultraQuality);
 
