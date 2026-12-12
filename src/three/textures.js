@@ -24,9 +24,9 @@ export function loadPbrTextures(renderer) {
       roughnessMap: loadTex('./textures/grass_roughness.jpg', { repeat: [18, 18], srgb: false }),
     },
     cobble: {
-      map: loadTex('./textures/cobble_albedo.jpg', { repeat: [2.2, 13], srgb: true }),
-      normalMap: loadTex('./textures/cobble_normal.jpg', { repeat: [2.2, 13], srgb: false }),
-      roughnessMap: loadTex('./textures/cobble_roughness.jpg', { repeat: [2.2, 13], srgb: false }),
+      map: loadTex('./textures/cobble_albedo.jpg', { repeat: [1.4, 10.5], srgb: true }),
+      normalMap: loadTex('./textures/cobble_normal.jpg', { repeat: [1.4, 10.5], srgb: false }),
+      roughnessMap: loadTex('./textures/cobble_roughness.jpg', { repeat: [1.4, 10.5], srgb: false }),
     },
     cobblePlaza: {
       map: loadTex('./textures/hex_plaza_albedo.jpg', { repeat: [2.6, 2.6], srgb: true }),
@@ -64,9 +64,9 @@ export function loadPbrTextures(renderer) {
       roughnessMap: loadTex('./textures/stone_roughness.jpg', { repeat: [1.5, 2.5], srgb: false }),
     },
     stoneArch: {
-      map: loadTex('./textures/stone_albedo.jpg', { repeat: [3.2, 0.9], srgb: true }),
-      normalMap: loadTex('./textures/stone_normal.jpg', { repeat: [3.2, 0.9], srgb: false }),
-      roughnessMap: loadTex('./textures/stone_roughness.jpg', { repeat: [3.2, 0.9], srgb: false }),
+      map: loadTex('./textures/stone_albedo.jpg', { repeat: [2.0, 1.3], srgb: true }),
+      normalMap: loadTex('./textures/stone_normal.jpg', { repeat: [2.0, 1.3], srgb: false }),
+      roughnessMap: loadTex('./textures/stone_roughness.jpg', { repeat: [2.0, 1.3], srgb: false }),
     },
     oakDoor: {
       map: loadTex('./textures/oak_door_albedo.jpg', { repeat: [1, 1], srgb: true }),

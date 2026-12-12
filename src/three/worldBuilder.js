@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createWindGrassMaterial, createSoftGlowSpriteTexture } from './shaders.js';
+import { createWindGrassMaterial, createSoftGlowSpriteTexture, applyAntiTilingShader } from './shaders.js';
 
 export const WORLD_RADIUS = 36;
 export const WALK_BOUNDARY = 32.5;
@@ -100,36 +100,45 @@ export function buildFairytaleWorld(scene, textures) {
   // 1. 主探索草地（延伸至半徑 95 單位，確保外圍樹林穩穩立於地面不懸空）
   const meadowGeo = new THREE.CircleGeometry(95, 72);
   meadowGeo.rotateX(-Math.PI / 2);
-  const meadowMat = new THREE.MeshStandardMaterial({
-    map: textures.grass.map,
-    normalMap: textures.grass.normalMap,
-    normalScale: new THREE.Vector2(0.75, 0.75),
-    roughnessMap: textures.grass.roughnessMap,
-    color: '#dff2d8',
-    roughness: 0.94,
-    metalness: 0.0,
-  });
+  const meadowMat = applyAntiTilingShader(
+    new THREE.MeshStandardMaterial({
+      map: textures.grass.map,
+      normalMap: textures.grass.normalMap,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      roughnessMap: textures.grass.roughnessMap,
+      color: '#dff2d8',
+      roughness: 0.94,
+      metalness: 0.0,
+    }),
+    { tintStrength: 0.14, macroFreq: 0.18 }
+  );
   const meadow = new THREE.Mesh(meadowGeo, meadowMat);
   meadow.receiveShadow = true;
   worldGroup.add(meadow);
 
-  // 2. 遠方連綿尖峰山脈（有稜線尖頂＋專屬山丘 Albedo + Normal PBR 貼圖）
-  const hillMatNear = new THREE.MeshStandardMaterial({
-    map: textures.hill.map,
-    normalMap: textures.hill.normalMap,
-    normalScale: new THREE.Vector2(1.05, 1.05),
-    color: '#d4ebd0',
-    roughness: 0.9,
-    metalness: 0.02,
-  });
-  const hillMatFar = new THREE.MeshStandardMaterial({
-    map: textures.hill.map,
-    normalMap: textures.hill.normalMap,
-    normalScale: new THREE.Vector2(0.75, 0.75),
-    color: '#b7decb',
-    roughness: 0.94,
-    metalness: 0.0,
-  });
+  // 2. 遠方連綿尖峰山脈（抗重複採樣 + 柔和法線）
+  const hillMatNear = applyAntiTilingShader(
+    new THREE.MeshStandardMaterial({
+      map: textures.hill.map,
+      normalMap: textures.hill.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      color: '#d4ebd0',
+      roughness: 0.92,
+      metalness: 0.02,
+    }),
+    { tintStrength: 0.16, macroFreq: 0.28 }
+  );
+  const hillMatFar = applyAntiTilingShader(
+    new THREE.MeshStandardMaterial({
+      map: textures.hill.map,
+      normalMap: textures.hill.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      color: '#b7decb',
+      roughness: 0.94,
+      metalness: 0.0,
+    }),
+    { tintStrength: 0.12, macroFreq: 0.24 }
+  );
 
   function createPeakedMountainGeo(radius, height, seedOffset) {
     const geo = new THREE.ConeGeometry(radius, height, 8, 4);
@@ -180,16 +189,19 @@ export function buildFairytaleWorld(scene, textures) {
   }
 
   // 3. 鵝卵石大道 + 大門圓形廣場 + 倒角六角苯環石板路緣
-  const pathMat = new THREE.MeshStandardMaterial({
-    map: textures.cobble.map,
-    normalMap: textures.cobble.normalMap,
-    normalScale: new THREE.Vector2(1.15, 1.15),
-    roughnessMap: textures.cobble.roughnessMap,
-    roughness: 0.82,
-    metalness: 0.04,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-  });
+  const pathMat = applyAntiTilingShader(
+    new THREE.MeshStandardMaterial({
+      map: textures.cobble.map,
+      normalMap: textures.cobble.normalMap,
+      normalScale: new THREE.Vector2(0.62, 0.62),
+      roughnessMap: textures.cobble.roughnessMap,
+      roughness: 0.85,
+      metalness: 0.04,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    }),
+    { tintStrength: 0.08, macroFreq: 0.25 }
+  );
 
   const pathLen = 40;
   const pathGeo = new THREE.PlaneGeometry(4.3, pathLen, 8, 28);
@@ -205,14 +217,17 @@ export function buildFairytaleWorld(scene, textures) {
   pathMesh.receiveShadow = true;
   worldGroup.add(pathMesh);
 
-  const plazaMat = new THREE.MeshStandardMaterial({
-    map: textures.cobblePlaza.map,
-    normalMap: textures.cobblePlaza.normalMap,
-    normalScale: new THREE.Vector2(1.1, 1.1),
-    roughnessMap: textures.cobblePlaza.roughnessMap,
-    roughness: 0.8,
-    metalness: 0.04,
-  });
+  const plazaMat = applyAntiTilingShader(
+    new THREE.MeshStandardMaterial({
+      map: textures.cobblePlaza.map,
+      normalMap: textures.cobblePlaza.normalMap,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughnessMap: textures.cobblePlaza.roughnessMap,
+      roughness: 0.84,
+      metalness: 0.04,
+    }),
+    { tintStrength: 0.08, macroFreq: 0.3 }
+  );
   const plazaGeo = new THREE.CylinderGeometry(8.8, 9.1, 0.14, 48);
   const plaza = new THREE.Mesh(plazaGeo, plazaMat);
   plaza.position.set(GATE_POS.x, 0.03, GATE_POS.z + 3.4);

@@ -250,3 +250,40 @@ export function createSoftGlowSpriteTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+/**
+ * 4. 抗重複貼圖著色器（雙重旋轉 UV 混合 + 宏觀色調變化，減少近看扭曲與重複格紋）
+ */
+export function applyAntiTilingShader(material, { tintStrength = 0.12, macroFreq = 0.22 } = {}) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uMacroFreq = { value: macroFreq };
+    shader.uniforms.uTintStrength = { value: tintStrength };
+
+    shader.fragmentShader =
+      `
+      uniform float uMacroFreq;
+      uniform float uTintStrength;
+      ` +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `
+        #ifdef USE_MAP
+          vec4 baseSample = texture2D(map, vMapUv);
+          vec2 rotUv = vec2(
+            vMapUv.x * 0.866 - vMapUv.y * 0.5,
+            vMapUv.x * 0.5 + vMapUv.y * 0.866
+          ) * 0.73 + vec2(0.37, 0.61);
+          vec4 altSample = texture2D(map, rotUv);
+          float blendMask = 0.5 + 0.5 * sin(vMapUv.x * 3.1 + cos(vMapUv.y * 2.7) * 1.4);
+          vec4 sampledDiffuseColor = mix(baseSample, altSample, blendMask * 0.42);
+          float macroWave = sin(vMapUv.x * uMacroFreq * 6.28) * cos(vMapUv.y * uMacroFreq * 6.28);
+          sampledDiffuseColor.rgb *= (1.0 + macroWave * uTintStrength);
+          diffuseColor *= sampledDiffuseColor;
+        #endif
+        `
+      );
+  };
+  material.customProgramCacheKey = () => `anti-tile-${tintStrength}-${macroFreq}`;
+  return material;
+}
+

@@ -6,19 +6,20 @@
 
 - **GitHub Pages**：https://wesley67123a.github.io/element-word-adventure/
 
-## 升級版 3D 畫質與視覺亮點
+## 3D 場景與視覺設計
 
-1. **AI 繪製無縫童話 PBR 貼圖 ＋ 法線／粗糙度貼圖管線**
-   - 採用 AI 繪製手繪童話風格 `1024×1024` 草地、鵝卵石小徑與古雕花石磚 Albedo 貼圖，並自動生成對應切線空間 Normal Map 與 Roughness Map，搭配 `1024×1024` 橡木鐵鉚釘雙開門、樹皮與葉叢 PBR 紋理，全面啟用最高各向異性過濾（Anisotropic Filtering）。
-2. **次世代 Three.js 渲染與後製管線**
-   - 採用 `ACESFilmicToneMapping`、`SRGBColorSpace`、`2048×2048` `PCFSoftShadowMap` 柔和陰影與三點戶外光影。
-   - 內建 `PMREMGenerator` 產生 `1024×512` 雲朵暖陽環境反射貼圖（`scene.environment`），搭配 `EffectComposer`＋高閾值 `UnrealBloomPass` 讓水晶燈、旋轉傳送門與全息卡片綻放柔和童話光暈（並提供「✨ 超高／流暢」一鍵畫質切換）。
-3. **自訂 GLSL 著色器與動態童話大地圖**
-   - 自訂太陽散射與飄動手繪雲海天空穹頂、雙開門後旋轉發光傳送門漩渦、大門斜射體積陽光光束。
-   - 半徑 `36` 單位探索大草地、連綿綠丘、木圍欄、松樹與橡樹林、紅白童話蘑菇、1,200 叢微風波浪擺動 `InstancedMesh` 立體小草、12 隻振翅 3D 彩色蝴蝶與漂浮陽光微粒。
-4. **全息元素卡片與隔空魔法吸取**
-   - `1024×1280` 超銳利全息微點反光元素卡搭配 `MeshPhysicalMaterial`（Clearcoat + Iridescence）與地面光柱。
-   - 瞄準鎖定後輕點右半區或直接點擊卡片，卡片沿 3D 貝茲弧線飛入手中並灑落星光拖尾，立刻彈出非遮擋式元素生活科普卡（干擾元素也會完整介紹！）。
+1. **抗重複貼圖混合與標準材質管線**
+   - 針對大面積草地、遠山與石板地面導入**雙重旋轉 UV 抗重複著色器（Anti-Tiling Shader）**與宏觀色調變化，減少平鋪重複感與近距離法線雜訊。
+   - 搭配 Albedo / Normal / Roughness 貼圖與各向異性過濾（Anisotropic Filtering），並適度收斂近距離凹凸強度，保持整體風格一致。
+2. **Three.js 渲染與柔和光影**
+   - 採用 `ACESFilmicToneMapping`、`SRGBColorSpace`、`PCFSoftShadowMap` 柔和陰影與戶外三點光影。
+   - 搭配 `UnrealBloomPass` 讓魔法傳送門與全息卡片呈現柔和光暈（並提供「超高／流暢」一鍵畫質切換）。
+3. **動態天空與生態場景**
+   - 自訂太陽散射與飄動雲海天空穹頂、雙開門後旋轉發光傳送門。
+   - 探索草地、連綿山丘、木圍欄、松樹與橡樹林、立體小草與蝴蝶微粒。
+4. **全息元素卡片與隔空吸取**
+   - 高解析度文字畫布卡片搭配 `MeshPhysicalMaterial`（Clearcoat + Iridescence）與地面光柱。
+   - 瞄準或直接點擊元素卡，卡片沿 3D 貝茲弧線飛入手中，並彈出元素生活科普卡。
 
 ## 四大關卡總覽
 
