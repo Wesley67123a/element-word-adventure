@@ -82,12 +82,9 @@ export class MiniRadar {
     // Draw Magic Gate marker (Arch icon)
     const gatePt = toRadar(GATE_POS.x, GATE_POS.z);
     ctx.fillStyle = gateUnlocked ? '#34f5c5' : '#fbbf24';
-    ctx.shadowColor = gateUnlocked ? '#34f5c5' : '#fbbf24';
-    ctx.shadowBlur = gateUnlocked ? 10 : 6;
     ctx.beginPath();
     ctx.roundRect(gatePt.x - 6, gatePt.y - 5, 12, 10, 4);
     ctx.fill();
-    ctx.shadowBlur = 0;
 
     // Draw remaining uncollected element card blips
     for (const c of cards) {

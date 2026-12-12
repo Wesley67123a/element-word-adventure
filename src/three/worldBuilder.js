@@ -190,7 +190,7 @@ export function buildFairytaleWorld(scene, textures) {
   plaza.receiveShadow = true;
   worldGroup.add(plaza);
 
-  // Beveled hexagonal limestone stepping curb tiles flanking the path (chemistry benzene motif)
+  // Beveled hexagonal limestone stepping curb tiles flanking the path (1 InstancedMesh draw call)
   const hexCurbGeo = createBeveledHexGeometry(0.42, 0.14, 0.045);
   const hexCurbMat = new THREE.MeshStandardMaterial({
     map: textures.limestone.map,
@@ -200,20 +200,25 @@ export function buildFairytaleWorld(scene, textures) {
     roughness: 0.78,
     metalness: 0.04,
   });
+  const hexCurbInst = new THREE.InstancedMesh(hexCurbGeo, hexCurbMat, 48);
+  hexCurbInst.receiveShadow = true;
+  const dummyObj = new THREE.Object3D();
+  let curbIdx = 0;
   for (let i = 0; i < 24; i++) {
     const z = 16.5 - i * 1.48;
     const sway = Math.sin((z + 1.5) * 0.12) * 0.55;
     for (const side of [-1, 1]) {
-      const hex = new THREE.Mesh(hexCurbGeo, hexCurbMat);
-      hex.position.set(sway + side * 2.38, 0.01, z);
-      hex.rotation.y = (i % 2) * (Math.PI / 6);
-      hex.castShadow = true;
-      hex.receiveShadow = true;
-      worldGroup.add(hex);
+      dummyObj.position.set(sway + side * 2.38, 0.01, z);
+      dummyObj.rotation.set(0, (i % 2) * (Math.PI / 6), 0);
+      dummyObj.scale.setScalar(1);
+      dummyObj.updateMatrix();
+      hexCurbInst.setMatrixAt(curbIdx++, dummyObj.matrix);
     }
   }
+  hexCurbInst.instanceMatrix.needsUpdate = true;
+  worldGroup.add(hexCurbInst);
 
-  // 4. 化學元素莊園木石圍欄（半徑 34.4 單位，倒角石柱頂飾）
+  // 4. 化學元素莊園木石圍欄（InstancedMesh 合併，256 個物件縮減為 3 次繪製呼叫）
   const fenceWoodMat = new THREE.MeshStandardMaterial({
     map: textures.bark.map,
     normalMap: textures.bark.normalMap,
@@ -234,34 +239,44 @@ export function buildFairytaleWorld(scene, textures) {
   const capGeo = createBeveledHexGeometry(0.24, 0.16, 0.04);
   const railGeo = new THREE.BoxGeometry(0.11, 0.13, (2 * Math.PI * fenceRadius) / fenceCount + 0.12);
 
+  const postInst = new THREE.InstancedMesh(postGeo, fenceWoodMat, fenceCount);
+  postInst.castShadow = true;
+  postInst.receiveShadow = true;
+  const capInst = new THREE.InstancedMesh(capGeo, fenceCapMat, fenceCount);
+  const railInst = new THREE.InstancedMesh(railGeo, fenceWoodMat, fenceCount * 2);
+
   for (let i = 0; i < fenceCount; i++) {
     const a1 = (i / fenceCount) * Math.PI * 2;
     const a2 = ((i + 1) / fenceCount) * Math.PI * 2;
     const x1 = Math.cos(a1) * fenceRadius;
     const z1 = Math.sin(a1) * fenceRadius;
 
-    const post = new THREE.Mesh(postGeo, fenceWoodMat);
-    post.position.set(x1, 0.76, z1);
-    post.castShadow = true;
-    post.receiveShadow = true;
-    worldGroup.add(post);
+    dummyObj.position.set(x1, 0.76, z1);
+    dummyObj.rotation.set(0, 0, 0);
+    dummyObj.updateMatrix();
+    postInst.setMatrixAt(i, dummyObj.matrix);
 
-    const cap = new THREE.Mesh(capGeo, fenceCapMat);
-    cap.position.set(x1, 1.52, z1);
-    worldGroup.add(cap);
+    dummyObj.position.set(x1, 1.52, z1);
+    dummyObj.updateMatrix();
+    capInst.setMatrixAt(i, dummyObj.matrix);
 
     const mx = (x1 + Math.cos(a2) * fenceRadius) * 0.5;
     const mz = (z1 + Math.sin(a2) * fenceRadius) * 0.5;
     const angleBetween = Math.atan2(Math.cos(a2) * fenceRadius - x1, Math.sin(a2) * fenceRadius - z1);
 
-    for (const ry of [0.55, 1.15]) {
-      const rail = new THREE.Mesh(railGeo, fenceWoodMat);
-      rail.position.set(mx, ry, mz);
-      rail.rotation.y = angleBetween;
-      rail.castShadow = true;
-      worldGroup.add(rail);
-    }
+    dummyObj.rotation.set(0, angleBetween, 0);
+    dummyObj.position.set(mx, 0.55, mz);
+    dummyObj.updateMatrix();
+    railInst.setMatrixAt(i * 2, dummyObj.matrix);
+
+    dummyObj.position.set(mx, 1.15, mz);
+    dummyObj.updateMatrix();
+    railInst.setMatrixAt(i * 2 + 1, dummyObj.matrix);
   }
+  postInst.instanceMatrix.needsUpdate = true;
+  capInst.instanceMatrix.needsUpdate = true;
+  railInst.instanceMatrix.needsUpdate = true;
+  worldGroup.add(postInst, capInst, railInst);
 
   // =====================================================================
   // 5. 化學主題核心地標：巨型實驗室燒瓶燈塔、波耳原子軌道碑、3D 分子模型雕塑
@@ -287,14 +302,14 @@ export function buildFairytaleWorld(scene, textures) {
     roughness: 0.34,
     metalness: 0.82,
   });
-  const glassMat = new THREE.MeshPhysicalMaterial({
+  const glowTex = createSoftGlowSpriteTexture();
+
+  const glassMat = new THREE.MeshStandardMaterial({
     color: '#e6f7ff',
-    roughness: 0.06,
-    metalness: 0.05,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
+    roughness: 0.08,
+    metalness: 0.15,
     transparent: true,
-    opacity: 0.36,
+    opacity: 0.34,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -305,7 +320,7 @@ export function buildFairytaleWorld(scene, textures) {
   const animatedChemProps = [];
 
   /**
-   * 巨型發光錐形燒瓶紀念柱（含玻璃外殼、不同粗糙度液體與緩慢上升氣泡＋局部光源）
+   * 巨型發光錐形燒瓶紀念柱（高效率 MeshStandardMaterial + 地面光暈貼圖取代高耗能 PointLight）
    */
   function createLabFlaskMonument(x, z, liquidColor, glowColor) {
     const g = new THREE.Group();
@@ -334,56 +349,63 @@ export function buildFairytaleWorld(scene, textures) {
     brassCollar.position.y = 1.38;
     g.add(brassCollar);
 
-    // Glowing chemical solution inside Erlenmeyer flask
-    const liquidMat = new THREE.MeshPhysicalMaterial({
+    const liquidMat = new THREE.MeshStandardMaterial({
       map: textures.alchemyLiquid.map,
       normalMap: textures.alchemyLiquid.normalMap,
       normalScale: new THREE.Vector2(0.5, 0.5),
       roughnessMap: textures.alchemyLiquid.roughnessMap,
       color: liquidColor,
       emissive: glowColor,
-      emissiveIntensity: 0.58,
-      roughness: 0.16,
-      metalness: 0.06,
-      clearcoat: 0.88,
+      emissiveIntensity: 0.52,
+      roughness: 0.18,
+      metalness: 0.08,
     });
-    const liquidMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.86, 1.05, 24), liquidMat);
+    const liquidMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.86, 1.05, 20), liquidMat);
     liquidMesh.position.y = 1.94;
     g.add(liquidMesh);
 
-    // Outer beveled-neck borosilicate glass Erlenmeyer flask
-    const glassBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.94, 1.52, 24, 1, true), glassMat);
+    const glassBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.94, 1.52, 20, 1, true), glassMat);
     glassBody.position.y = 2.16;
     g.add(glassBody);
 
-    const glassNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.56, 20, 1, true), glassMat);
+    const glassNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.56, 16, 1, true), glassMat);
     glassNeck.position.y = 3.18;
     g.add(glassNeck);
 
-    const glassRim = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.04, 8, 24), glassMat);
+    const glassRim = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.04, 8, 20), glassMat);
     glassRim.rotation.x = Math.PI / 2;
     glassRim.position.y = 3.46;
     g.add(glassRim);
 
-    // Subtle local accent light (區分遠近層次補充局部光)
-    const localLight = new THREE.PointLight(glowColor, 2.2, 13, 1.8);
-    localLight.position.set(0, 2.3, 0);
-    g.add(localLight);
+    // Lightweight additive ground light pool (zero per-pixel shader overhead)
+    const groundPool = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.2, 7.2),
+      new THREE.MeshBasicMaterial({
+        map: glowTex,
+        color: glowColor,
+        transparent: true,
+        opacity: 0.28,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    groundPool.rotation.x = -Math.PI / 2;
+    groundPool.position.y = 0.04;
+    g.add(groundPool);
 
-    // Restrained slow rising bubbles inside the flask
     const bubbles = [];
     const bubbleMat = new THREE.MeshBasicMaterial({
       color: '#ffffff',
       transparent: true,
       opacity: 0.72,
     });
-    const bubbleGeo = new THREE.SphereGeometry(0.06, 8, 6);
-    for (let i = 0; i < 6; i++) {
+    const bubbleGeo = new THREE.SphereGeometry(0.06, 6, 6);
+    for (let i = 0; i < 5; i++) {
       const b = new THREE.Mesh(bubbleGeo, bubbleMat);
       g.add(b);
       bubbles.push({
         mesh: b,
-        phase: (i / 6) * Math.PI * 2,
+        phase: (i / 5) * Math.PI * 2,
         r: 0.12 + (i % 3) * 0.14,
         angle: i * 1.1,
       });
@@ -402,6 +424,16 @@ export function buildFairytaleWorld(scene, textures) {
       }
     });
   }
+
+  // Shared CPK atom materials across all molecule monuments
+  const bondMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.28, metalness: 0.72 });
+  const atomMats = {
+    O: new THREE.MeshStandardMaterial({ color: '#e63946', roughness: 0.2, metalness: 0.12 }),
+    H: new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.2, metalness: 0.08 }),
+    C: new THREE.MeshStandardMaterial({ color: '#2b3a4a', roughness: 0.24, metalness: 0.18 }),
+    N: new THREE.MeshStandardMaterial({ color: '#2563eb', roughness: 0.2, metalness: 0.12 }),
+    S: new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.2, metalness: 0.12 }),
+  };
 
   /**
    * 巨型 3D 分子結構雕塑（H2O 水分子 / C6H6 苯環 / CH4 甲烷 / CO2 二氧化碳）
@@ -425,15 +457,6 @@ export function buildFairytaleWorld(scene, textures) {
     const molPivot = new THREE.Group();
     molPivot.position.y = 2.65;
     g.add(molPivot);
-
-    const bondMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.28, metalness: 0.72 });
-    const atomMats = {
-      O: new THREE.MeshPhysicalMaterial({ color: '#e63946', roughness: 0.18, clearcoat: 0.9 }),
-      H: new THREE.MeshPhysicalMaterial({ color: '#f8fafc', roughness: 0.18, clearcoat: 0.9 }),
-      C: new THREE.MeshPhysicalMaterial({ color: '#2b3a4a', roughness: 0.22, clearcoat: 0.85 }),
-      N: new THREE.MeshPhysicalMaterial({ color: '#2563eb', roughness: 0.18, clearcoat: 0.9 }),
-      S: new THREE.MeshPhysicalMaterial({ color: '#f59e0b', roughness: 0.18, clearcoat: 0.9 }),
-    };
 
     function addAtom(el, pos, r) {
       const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 16), atomMats[el]);
@@ -589,14 +612,28 @@ export function buildFairytaleWorld(scene, textures) {
   createBohrAtomMonument(13.5, -19.5);
 
   // =====================================================================
-  // 6. 倒角六角晶體群（取代普通石塊，強化化學礦物美感＋接觸陰影）
+  // 6. 倒角六角晶體群（共享 4 組晶體材質＋接觸陰影）
   // =====================================================================
   const crystalThemes = [
-    { color: '#38bdf8', emissive: '#0284c7' }, // Copper Sulfate / Aquamarine crystal
-    { color: '#a855f7', emissive: '#7e22ce' }, // Amethyst / Potassium Permanganate crystal
-    { color: '#2dd4bf', emissive: '#0f766e' }, // Fluorite / Barium crystal
-    { color: '#fbbf24', emissive: '#b45309' }, // Sulfur / Amber crystal
+    { color: '#38bdf8', emissive: '#0284c7' },
+    { color: '#a855f7', emissive: '#7e22ce' },
+    { color: '#2dd4bf', emissive: '#0f766e' },
+    { color: '#fbbf24', emissive: '#b45309' },
   ];
+  const crystalMats = crystalThemes.map(
+    (theme) =>
+      new THREE.MeshStandardMaterial({
+        map: textures.crystal.map,
+        normalMap: textures.crystal.normalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughnessMap: textures.crystal.roughnessMap,
+        color: theme.color,
+        emissive: theme.emissive,
+        emissiveIntensity: 0.24,
+        roughness: 0.18,
+        metalness: 0.18,
+      })
+  );
   const hexPrismGeo = createBeveledHexGeometry(0.36, 1.35, 0.06);
 
   for (let i = 0; i < 16; i++) {
@@ -606,21 +643,7 @@ export function buildFairytaleWorld(scene, textures) {
     const cz = Math.sin(angle) * dist;
     if (isNearPathOrGate(cx, cz, 2.2)) continue;
 
-    const theme = crystalThemes[i % crystalThemes.length];
-    const cMat = new THREE.MeshPhysicalMaterial({
-      map: textures.crystal.map,
-      normalMap: textures.crystal.normalMap,
-      normalScale: new THREE.Vector2(0.85, 0.85),
-      roughnessMap: textures.crystal.roughnessMap,
-      color: theme.color,
-      emissive: theme.emissive,
-      emissiveIntensity: 0.24,
-      roughness: 0.16,
-      metalness: 0.12,
-      clearcoat: 1.0,
-      iridescence: 0.75,
-    });
-
+    const cMat = crystalMats[i % crystalMats.length];
     const cluster = new THREE.Group();
     cluster.position.set(cx, 0, cz);
     addContactShadow(cx, cz, 2.6);
@@ -632,7 +655,6 @@ export function buildFairytaleWorld(scene, textures) {
       shard.scale.set(0.65 + (s % 2) * 0.25, hScale, 0.65 + (s % 2) * 0.25);
       shard.position.set((s - 1) * 0.28, 0, ((s % 2) - 0.5) * 0.28);
       shard.rotation.set((rand() - 0.5) * 0.35, rand() * Math.PI, (rand() - 0.5) * 0.35);
-      shard.castShadow = true;
       shard.receiveShadow = true;
       cluster.add(shard);
     }
@@ -648,7 +670,6 @@ export function buildFairytaleWorld(scene, textures) {
     normalScale: new THREE.Vector2(1.0, 1.0),
     roughness: 0.9,
   });
-  // Harmonized sage-emerald foliage palette (統一畫面色調冷暖飽和度)
   const oakLeafMat1 = new THREE.MeshStandardMaterial({
     map: textures.foliage.map,
     normalMap: textures.foliage.normalMap,
@@ -670,7 +691,7 @@ export function buildFairytaleWorld(scene, textures) {
 
   function createPineTree(scale) {
     const g = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.42, 2.2, 8), trunkMat);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.42, 2.2, 7), trunkMat);
     trunk.position.y = 1.1;
     trunk.castShadow = true;
     trunk.receiveShadow = true;
@@ -682,10 +703,9 @@ export function buildFairytaleWorld(scene, textures) {
       { r: 1.1, h: 1.8, y: 5.6 },
     ];
     for (const t of tiers) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(t.r, t.h, 9), pineLeafMat);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(t.r, t.h, 8), pineLeafMat);
       cone.position.y = t.y;
       cone.castShadow = true;
-      cone.receiveShadow = true;
       g.add(cone);
     }
     g.scale.setScalar(scale);
@@ -694,7 +714,7 @@ export function buildFairytaleWorld(scene, textures) {
 
   function createOakTree(scale) {
     const g = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.54, 2.8, 9), trunkMat);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.54, 2.8, 7), trunkMat);
     trunk.position.y = 1.4;
     trunk.castShadow = true;
     trunk.receiveShadow = true;
@@ -707,19 +727,17 @@ export function buildFairytaleWorld(scene, textures) {
       { x: 0.4, y: 4.85, z: -0.5, r: 1.3, mat: oakLeafMat1 },
     ];
     for (const p of puffs) {
-      const sphere = new THREE.Mesh(new THREE.DodecahedronGeometry(p.r, 2), p.mat);
+      const sphere = new THREE.Mesh(new THREE.DodecahedronGeometry(p.r, 1), p.mat);
       sphere.position.set(p.x, p.y, p.z);
       sphere.scale.set(1.06, 0.88, 1.04);
       sphere.castShadow = true;
-      sphere.receiveShadow = true;
       g.add(sphere);
     }
     g.scale.setScalar(scale);
     return g;
   }
 
-  // Group trees into natural outer perimeter groves (疏密有致)
-  const treeCount = 58;
+  const treeCount = 52;
   for (let i = 0; i < treeCount; i++) {
     const angle = (i / treeCount) * Math.PI * 2 + (rand() - 0.5) * 0.08;
     const isInner = i % 6 === 0;
@@ -738,7 +756,7 @@ export function buildFairytaleWorld(scene, textures) {
     if (isInner) addContactShadow(tx, tz, 3.2 * scale);
   }
 
-  // 8. InstancedMesh 立體微風草叢（集中於外圍與岩石/建築邊緣，保留清爽路徑與卡片區）
+  // 8. InstancedMesh 立體微風草叢（精簡高效 560 叢）
   const { material: windGrassMat, uniforms: grassUniforms } = createWindGrassMaterial();
   const bladePositions = [];
   const bladeNormals = [];
@@ -757,7 +775,7 @@ export function buildFairytaleWorld(scene, textures) {
   grassTuftGeo.setAttribute('normal', new THREE.Float32BufferAttribute(bladeNormals, 3));
   grassTuftGeo.computeVertexNormals();
 
-  const maxGrassCount = 1000;
+  const maxGrassCount = 560;
   const grassMesh = new THREE.InstancedMesh(grassTuftGeo, windGrassMat, maxGrassCount);
   grassMesh.receiveShadow = true;
   const dummy = new THREE.Object3D();
@@ -765,9 +783,8 @@ export function buildFairytaleWorld(scene, textures) {
   const grassPalette = ['#5ca853', '#6ab85c', '#4e994b', '#76bf63', '#569f52'];
   let placedGrass = 0;
   let attempts = 0;
-  while (placedGrass < maxGrassCount && attempts < 4500) {
+  while (placedGrass < maxGrassCount && attempts < 2800) {
     attempts++;
-    // Bias density slightly toward outer ring and clustered patches
     const r = 7.5 + Math.pow(rand(), 0.72) * 26.0;
     const theta = rand() * Math.PI * 2;
     const gx = Math.cos(theta) * r;
@@ -789,8 +806,8 @@ export function buildFairytaleWorld(scene, textures) {
   if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
   worldGroup.add(grassMesh);
 
-  // 9. 五瓣花叢（簇生分布於草叢旁）
-  const flowerCount = 220;
+  // 9. 五瓣花叢（140 朵簇生分布於草叢旁）
+  const flowerCount = 140;
   const petalShape = new THREE.Shape();
   for (let p = 0; p < 5; p++) {
     const a0 = (p / 5) * Math.PI * 2;
@@ -799,12 +816,12 @@ export function buildFairytaleWorld(scene, textures) {
     if (p === 0) petalShape.moveTo(Math.cos(a0) * 0.08, Math.sin(a0) * 0.08);
     petalShape.quadraticCurveTo(Math.cos(a1) * 0.3, Math.sin(a1) * 0.3, Math.cos(a2) * 0.08, Math.sin(a2) * 0.08);
   }
-  const flowerPetalGeo = new THREE.ShapeGeometry(petalShape, 5);
+  const flowerPetalGeo = new THREE.ShapeGeometry(petalShape, 4);
   flowerPetalGeo.rotateX(-Math.PI / 2);
   const flowerMat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.02, side: THREE.DoubleSide });
   const flowerMesh = new THREE.InstancedMesh(flowerPetalGeo, flowerMat, flowerCount);
 
-  const flowerCenterGeo = new THREE.SphereGeometry(0.06, 8, 6);
+  const flowerCenterGeo = new THREE.SphereGeometry(0.06, 6, 6);
   const flowerCenterMat = new THREE.MeshStandardMaterial({
     color: '#ffd43b',
     emissive: '#d97706',
@@ -816,7 +833,7 @@ export function buildFairytaleWorld(scene, textures) {
   const flowerColors = ['#f9a8d4', '#fde68a', '#ffffff', '#bae6fd', '#ddd6fe'];
   let placedFlowers = 0;
   attempts = 0;
-  while (placedFlowers < flowerCount && attempts < 1400) {
+  while (placedFlowers < flowerCount && attempts < 900) {
     attempts++;
     const r = 8.0 + rand() * 24.5;
     const theta = rand() * Math.PI * 2;
@@ -848,8 +865,8 @@ export function buildFairytaleWorld(scene, textures) {
   worldGroup.add(flowerMesh);
   worldGroup.add(flowerCenterMesh);
 
-  // 10. 飄浮發光電子／化學微粒（克制柔和的動態）
-  const moteCount = 190;
+  // 10. 飄浮發光電子／化學微粒（110 顆輕量微粒）
+  const moteCount = 110;
   const motePositions = new Float32Array(moteCount * 3);
   const motePhases = new Float32Array(moteCount);
   for (let i = 0; i < moteCount; i++) {
@@ -862,7 +879,6 @@ export function buildFairytaleWorld(scene, textures) {
   }
   const moteGeo = new THREE.BufferGeometry();
   moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
-  const glowTex = createSoftGlowSpriteTexture();
   const moteMat = new THREE.PointsMaterial({
     map: glowTex,
     color: '#ccf7fe',

@@ -1,9 +1,5 @@
 import './styles/main.css';
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 import { GameState } from './game/gameState.js';
 import { ELEMENTS, getElementInfo } from './game/elements.js';
@@ -71,55 +67,61 @@ const confetti2d = new Confetti2DOverlay(confettiCanvas);
 const radar = new MiniRadar(document.getElementById('radar-canvas'));
 
 // =========================================================================
-// 2. THREE.JS NEXT-GEN RENDERER, LIGHTING, PMREM & POST-PROCESSING
+// 2. THREE.JS HIGH-FPS RENDERER, LIGHTING & PMREM
 // =========================================================================
-let ultraQuality = true;
+const isMobileDevice = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 1024;
+let ultraQuality = !isMobileDevice;
+
+const getTargetDPR = () => {
+  const nativeDPR = window.devicePixelRatio || 1;
+  if (ultraQuality) return Math.min(nativeDPR, isMobileDevice ? 1.65 : 2.0);
+  return Math.min(nativeDPR, 1.15);
+};
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
-  antialias: true,
+  antialias: !isMobileDevice,
   powerPreference: 'high-performance',
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.5));
+renderer.setPixelRatio(getTargetDPR());
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.02;
+renderer.toneMappingExposure = 1.04;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2('#c8e8f8', 0.0068);
 
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.15, 240);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 220);
 
-// Clear Key Light + Preserved Shadow Side (明確主光保留暗部＋統一冷暖對比)
-const hemiLight = new THREE.HemisphereLight('#b6e3ff', '#4b7a42', 0.62);
+// Clear Key Light + Preserved Shadow Side
+const hemiLight = new THREE.HemisphereLight('#b6e3ff', '#4b7a42', 0.66);
 scene.add(hemiLight);
 
 const sunDir = new THREE.Vector3(24, 32, 18);
-const sunLight = new THREE.DirectionalLight('#fff2d2', 2.35);
+const sunLight = new THREE.DirectionalLight('#fff2d2', 2.3);
 sunLight.position.copy(sunDir);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.width = 2048;
-sunLight.shadow.mapSize.height = 2048;
-sunLight.shadow.camera.near = 2;
-sunLight.shadow.camera.far = 115;
-const shadowBound = 38;
+sunLight.shadow.mapSize.width = 1024;
+sunLight.shadow.mapSize.height = 1024;
+sunLight.shadow.camera.near = 4;
+sunLight.shadow.camera.far = 96;
+const shadowBound = 32;
 sunLight.shadow.camera.left = -shadowBound;
 sunLight.shadow.camera.right = shadowBound;
 sunLight.shadow.camera.top = shadowBound;
 sunLight.shadow.camera.bottom = -shadowBound;
-sunLight.shadow.bias = -0.00025;
-sunLight.shadow.normalBias = 0.028;
+sunLight.shadow.bias = -0.0004;
+sunLight.shadow.normalBias = 0.035;
 scene.add(sunLight);
 
-// Restrained cool sky bounce fill light so shadow sides retain depth
-const fillLight = new THREE.DirectionalLight('#8cc8f5', 0.36);
+const fillLight = new THREE.DirectionalLight('#8cc8f5', 0.38);
 fillLight.position.set(-22, 16, -24);
 scene.add(fillLight);
 
-// PMREM Environment Map (1024x512 procedural sky/clouds/sun reflection)
+// PMREM Environment Map
 scene.environment = createFairytaleEnvMap(renderer);
 scene.environmentIntensity = 0.88;
 
@@ -127,28 +129,18 @@ scene.environmentIntensity = 0.88;
 const skyDome = createFairytaleSkyDome(sunDir);
 scene.add(skyDome.mesh);
 
-// Selective Dreamy Bloom Post-Processing Pipeline
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.2,
-  0.42,
-  0.9
-);
-composer.addPass(bloomPass);
-composer.addPass(new OutputPass());
-
 // Load AI + Procedural PBR Textures & Build World
 const textures = loadPbrTextures(renderer);
 const world = buildFairytaleWorld(scene, textures);
 const gateArea = buildGateAndClueArea(scene, textures);
 const cardManager = new ElementCardManager(
   scene,
-  Math.min(16, renderer.capabilities.getMaxAnisotropy()),
+  Math.min(4, renderer.capabilities.getMaxAnisotropy()),
   world.glowTex,
   textures
 );
+qualityLabelEl.textContent = ultraQuality ? '高畫質' : '流暢';
+world.setGrassDensity(ultraQuality);
 
 // =========================================================================
 // 3. PLAYER FIRST-PERSON RIG & SMOOTH INPUT STATE
@@ -446,9 +438,9 @@ btnMute.addEventListener('click', () => {
 btnQuality.addEventListener('click', () => {
   sound.playClick();
   ultraQuality = !ultraQuality;
-  qualityLabelEl.textContent = ultraQuality ? '超高' : '流暢';
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ultraQuality ? 2.5 : 1.5));
-  composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ultraQuality ? 2.5 : 1.5));
+  qualityLabelEl.textContent = ultraQuality ? '高畫質' : '流暢';
+  renderer.setPixelRatio(getTargetDPR());
+  renderer.shadowMap.enabled = ultraQuality;
   world.setGrassDensity(ultraQuality);
 });
 
@@ -626,7 +618,6 @@ window.addEventListener('resize', () => {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
-  composer.setSize(w, h);
   confetti2d.resize();
 });
 
@@ -638,6 +629,7 @@ setupLevelInScene(0);
 const clock = new THREE.Clock();
 const forwardVec = new THREE.Vector3();
 const rightVec = new THREE.Vector3();
+let frameCounter = 0;
 
 function updatePlayerMovement(dt) {
   // Keyboard Q/E head turn
@@ -696,6 +688,7 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, clock.getDelta());
   const elapsed = clock.elapsedTime;
+  frameCounter++;
 
   skyDome.uniforms.uTime.value = elapsed;
   world.update(elapsed, dt);
@@ -732,21 +725,19 @@ function animate() {
       triggerLevelClear();
     }
 
-    radar.render({
-      playerPos,
-      playerYaw,
-      cards: gameState.cards,
-      gateUnlocked: gameState.gateUnlocked,
-      hintedSymbol: cardManager.hintedSymbol,
-      elapsed,
-    });
+    if (frameCounter % 3 === 0) {
+      radar.render({
+        playerPos,
+        playerYaw,
+        cards: gameState.cards,
+        gateUnlocked: gameState.gateUnlocked,
+        hintedSymbol: cardManager.hintedSymbol,
+        elapsed,
+      });
+    }
   }
 
-  if (ultraQuality) {
-    composer.render();
-  } else {
-    renderer.render(scene, camera);
-  }
+  renderer.render(scene, camera);
 }
 
 animate();

@@ -111,14 +111,12 @@ export function buildGateAndClueArea(scene, textures) {
 
   // Twin levitating magic crystal lanterns on pillars
   const crystals = [];
-  const crystalMat = new THREE.MeshPhysicalMaterial({
+  const crystalMat = new THREE.MeshStandardMaterial({
     color: '#ffe066',
     emissive: '#ffae2b',
-    emissiveIntensity: 1.15,
-    roughness: 0.1,
-    metalness: 0.15,
-    clearcoat: 1.0,
-    iridescence: 0.9,
+    emissiveIntensity: 1.0,
+    roughness: 0.14,
+    metalness: 0.2,
   });
 
   for (const side of [-1, 1]) {

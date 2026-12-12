@@ -2,6 +2,16 @@ import * as THREE from 'three';
 import { getElementInfo } from '../game/elements.js';
 import { createElementCardTexture } from './textures.js';
 
+const _camPos = new THREE.Vector3();
+const _camDir = new THREE.Vector3();
+const _toCard = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+const _camForward = new THREE.Vector3();
+const _camUp = new THREE.Vector3(0, 1, 0);
+const _dest = new THREE.Vector3();
+const _ctrl = new THREE.Vector3();
+const _pos = new THREE.Vector3();
+
 /**
  * 管理場景中所有漂浮 3D 全息元素卡片、隔空弧線吸取動畫、星光拖尾與通關 3D 彩紙爆炸
  */
@@ -66,18 +76,15 @@ export class ElementCardManager {
       root.position.set(cardData.x, 0, cardData.z);
       this.scene.add(root);
 
-      // Front & Back iridescent foil card material with engraved Bohr orbital normal relief
-      const faceMat = new THREE.MeshPhysicalMaterial({
+      // Front & Back foil card material with engraved Bohr orbital normal relief (fast MeshStandardMaterial)
+      const faceMat = new THREE.MeshStandardMaterial({
         map: tex,
         normalMap: this.textures?.cardFoil?.normalMap || null,
         normalScale: new THREE.Vector2(0.28, 0.28),
         roughnessMap: this.textures?.cardFoil?.roughnessMap || null,
-        roughness: 0.18,
-        metalness: 0.16,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.12,
-        iridescence: 0.86,
-        iridescenceIOR: 1.4,
+        roughness: 0.22,
+        metalness: 0.22,
+        envMapIntensity: 1.2,
         emissive: new THREE.Color(info.color),
         emissiveIntensity: 0.08,
       });
@@ -96,35 +103,31 @@ export class ElementCardManager {
       root.add(cardHolder);
 
       const cardMesh = new THREE.Mesh(this.cardGeo, materials);
-      cardMesh.castShadow = true;
       cardMesh.userData.cardUid = cardData.uid;
       cardHolder.add(cardMesh);
 
-      // Orbiting crystalline halo ring around card
       const haloMat = new THREE.MeshBasicMaterial({
         color: info.accent,
         transparent: true,
         opacity: 0.52,
         blending: THREE.AdditiveBlending,
       });
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.032, 8, 36), haloMat);
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.032, 6, 28), haloMat);
       halo.rotation.x = Math.PI * 0.42;
       cardHolder.add(halo);
 
-      // Vertical translucent beacon beam so cards are effortlessly spotted across the big 34-unit meadow
       const beaconMat = new THREE.MeshBasicMaterial({
         color: info.color,
         transparent: true,
-        opacity: 0.2,
+        opacity: 0.14,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
-      const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.72, 6.2, 16, 1, true), beaconMat);
+      const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.72, 6.2, 12, 1, true), beaconMat);
       beacon.position.y = 3.1;
       root.add(beacon);
 
-      // Ground magic circle rune ring
       const groundRingMat = new THREE.MeshBasicMaterial({
         color: info.accent,
         transparent: true,
@@ -133,7 +136,7 @@ export class ElementCardManager {
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
-      const groundRing = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.94, 28), groundRingMat);
+      const groundRing = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.94, 24), groundRingMat);
       groundRing.rotation.x = -Math.PI / 2;
       groundRing.position.y = 0.06;
       root.add(groundRing);
@@ -160,9 +163,6 @@ export class ElementCardManager {
     });
   }
 
-  /**
-   * 取得所有目前仍在草地上的可吸取卡片網格（供 Raycast 點擊與中央準心鎖定）
-   */
   getActiveMeshes() {
     const meshes = [];
     for (const entry of this.items.values()) {
@@ -174,28 +174,24 @@ export class ElementCardManager {
   }
 
   /**
-   * 計算畫面中央準心自動鎖定目標（結合視線夾角與螢幕中心距離，無須走近即可隔空鎖定）
+   * 計算畫面中央準心自動鎖定目標（零記憶體配置）
    */
   findAimedCard(camera) {
-    const camPos = new THREE.Vector3();
-    const camDir = new THREE.Vector3();
-    camera.getWorldPosition(camPos);
-    camera.getWorldDirection(camDir);
+    camera.getWorldPosition(_camPos);
+    camera.getWorldDirection(_camDir);
 
     let bestEntry = null;
     let bestScore = Infinity;
-    const toCard = new THREE.Vector3();
 
     for (const entry of this.items.values()) {
       if (entry.collected || entry.flying) continue;
-      entry.cardHolder.getWorldPosition(toCard);
-      toCard.sub(camPos);
-      const dist = toCard.length();
+      entry.cardHolder.getWorldPosition(_toCard);
+      _toCard.sub(_camPos);
+      const dist = _toCard.length();
       if (dist > 46 || dist < 0.8) continue;
 
-      const dir = toCard.clone().divideScalar(dist);
-      const dot = camDir.dot(dir);
-      // Generous ~13.5 degree auto-aim cone for joyful iPad/kid targeting
+      _dir.copy(_toCard).divideScalar(dist);
+      const dot = _camDir.dot(_dir);
       if (dot < 0.972) continue;
 
       const anglePenalty = (1 - dot) * 140;
@@ -382,36 +378,31 @@ export class ElementCardManager {
       const ease = 1 - Math.pow(1 - t, 3);
 
       // Compute dynamic destination just below-center of camera ("in hand")
-      const camPos = new THREE.Vector3();
-      const camForward = new THREE.Vector3();
-      const camUp = new THREE.Vector3(0, 1, 0);
-      anim.camera.getWorldPosition(camPos);
-      anim.camera.getWorldDirection(camForward);
-      const dest = camPos
-        .clone()
-        .add(camForward.multiplyScalar(1.35))
-        .add(camUp.multiplyScalar(-0.48));
+      anim.camera.getWorldPosition(_camPos);
+      anim.camera.getWorldDirection(_camForward);
+      _dest.copy(_camPos).addScaledVector(_camForward, 1.35).addScaledVector(_camUp, -0.48);
 
       // Elevated arc control point
-      const ctrl = anim.startWorld.clone().lerp(dest, 0.48);
-      ctrl.y += 2.6;
+      _ctrl.copy(anim.startWorld).lerp(_dest, 0.48);
+      _ctrl.y += 2.6;
 
       // Quadratic Bezier P(t) = (1-t)^2 P0 + 2(1-t)t P1 + t^2 P2
       const inv = 1 - ease;
-      const pos = new THREE.Vector3()
+      _pos
+        .set(0, 0, 0)
         .addScaledVector(anim.startWorld, inv * inv)
-        .addScaledVector(ctrl, 2 * inv * ease)
-        .addScaledVector(dest, ease * ease);
+        .addScaledVector(_ctrl, 2 * inv * ease)
+        .addScaledVector(_dest, ease * ease);
 
-      anim.entry.cardHolder.position.copy(pos);
+      anim.entry.cardHolder.position.copy(_pos);
       anim.entry.cardHolder.rotation.y += dt * 11.0;
       anim.entry.cardHolder.rotation.z = Math.sin(t * Math.PI) * 0.45;
       anim.entry.cardHolder.scale.setScalar(1.0 - ease * 0.72);
 
-      if (anim.sparkTimer > 0.028) {
+      if (anim.sparkTimer > 0.036) {
         anim.sparkTimer = 0;
-        this.spawnTrailSpark(pos, anim.entry.info.accent);
-        this.spawnTrailSpark(pos, '#fff7cc');
+        this.spawnTrailSpark(_pos, anim.entry.info.accent);
+        this.spawnTrailSpark(_pos, '#fff7cc');
       }
 
       if (t >= 1) {
