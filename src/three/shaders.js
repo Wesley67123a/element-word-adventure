@@ -252,17 +252,37 @@ export function createSoftGlowSpriteTexture() {
 }
 
 /**
- * 4. 抗重複貼圖著色器（雙重旋轉 UV 混合 + 宏觀色調變化，減少近看扭曲與重複格紋）
+ * 4. 抗重複貼圖著色器（雙重旋轉 UV 混合 + 宏觀色調變化 + 山峰高度漸層，減少近看扭曲與重複格紋）
  */
-export function applyAntiTilingShader(material, { tintStrength = 0.12, macroFreq = 0.22 } = {}) {
+export function applyAntiTilingShader(
+  material,
+  { tintStrength = 0.12, macroFreq = 0.22, heightBlend = false, peakColor = '#cfe7dc' } = {}
+) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uMacroFreq = { value: macroFreq };
     shader.uniforms.uTintStrength = { value: tintStrength };
+    shader.uniforms.uHeightBlend = { value: heightBlend ? 1.0 : 0.0 };
+    shader.uniforms.uPeakColor = { value: new THREE.Color(peakColor) };
+
+    shader.vertexShader =
+      `
+      varying vec3 vAntiTileWorldPos;
+      ` +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+        #include <begin_vertex>
+        vAntiTileWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        `
+      );
 
     shader.fragmentShader =
       `
       uniform float uMacroFreq;
       uniform float uTintStrength;
+      uniform float uHeightBlend;
+      uniform vec3 uPeakColor;
+      varying vec3 vAntiTileWorldPos;
       ` +
       shader.fragmentShader.replace(
         '#include <map_fragment>',
@@ -276,14 +296,18 @@ export function applyAntiTilingShader(material, { tintStrength = 0.12, macroFreq
           vec4 altSample = texture2D(map, rotUv);
           float blendMask = 0.5 + 0.5 * sin(vMapUv.x * 3.1 + cos(vMapUv.y * 2.7) * 1.4);
           vec4 sampledDiffuseColor = mix(baseSample, altSample, blendMask * 0.42);
-          float macroWave = sin(vMapUv.x * uMacroFreq * 6.28) * cos(vMapUv.y * uMacroFreq * 6.28);
+          float macroWave = sin(vAntiTileWorldPos.x * uMacroFreq) * cos(vAntiTileWorldPos.z * uMacroFreq);
           sampledDiffuseColor.rgb *= (1.0 + macroWave * uTintStrength);
+          if (uHeightBlend > 0.5) {
+            float hMix = smoothstep(8.0, 22.0, vAntiTileWorldPos.y);
+            sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, uPeakColor, hMix * 0.68);
+          }
           diffuseColor *= sampledDiffuseColor;
         #endif
         `
       );
   };
-  material.customProgramCacheKey = () => `anti-tile-${tintStrength}-${macroFreq}`;
+  material.customProgramCacheKey = () => `anti-tile-${tintStrength}-${macroFreq}-${heightBlend}`;
   return material;
 }
 

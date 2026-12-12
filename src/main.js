@@ -214,9 +214,10 @@ function updatePasswordHud() {
     collectedStripEl.innerHTML = '<span class="collected-pill">請收集至少 2 張元素卡拼單字</span>';
   } else {
     collectedStripEl.innerHTML = gameState.collected
-      .map((item) => {
+      .map((item, idx) => {
         const info = getElementInfo(item.symbol);
-        return `<span class="collected-pill" style="border-color:${info?.accent || '#fff'}">${item.symbol} ${info?.zhName || ''}</span>`;
+        const isLast = idx === gameState.collected.length - 1;
+        return `<span class="collected-pill ${isLast ? 'is-last-pill' : ''}" ${isLast ? 'data-undo-last="1" title="點擊退回"' : ''} style="border-color:${info?.accent || '#fff'}">${item.symbol} ${info?.zhName || ''}${isLast ? ' ✕' : ''}</span>`;
       })
       .join('');
   }
@@ -224,7 +225,9 @@ function updatePasswordHud() {
   const canSubmit = gameState.collected.length >= 2 && !gameState.gateUnlocked && !gameState.levelCleared && !gameState.levelFailed;
   btnSubmit.classList.toggle('hidden', !canSubmit);
   if (status === 'valid_word') {
-    btnSubmit.textContent = '單字有效！提交取得鑰匙';
+    const len = gameState.spelledString.length;
+    const stars = len >= 6 ? '★★★' : len >= 4 ? '★★' : '★';
+    btnSubmit.textContent = `單字有效 (${stars})！提交取得鑰匙`;
   } else {
     btnSubmit.textContent = '提交密碼取得鑰匙';
   }
@@ -570,14 +573,33 @@ scienceToastEl.addEventListener('click', () => {
   scienceToastEl.classList.add('hidden');
 });
 
-// Virtual Joystick (Bottom-Left)
-const JOY_MAX_RADIUS = 38;
-function updateJoystickFromClient(clientX, clientY) {
-  const rect = joystickZone.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-  let dx = clientX - cx;
-  let dy = clientY - cy;
+// Click last collected pill to undo
+collectedStripEl.addEventListener('click', (e) => {
+  if (e.target.closest('[data-undo-last="1"]')) {
+    btnUndo.click();
+  }
+});
+
+// Virtual Joystick (Bottom-Left OR anywhere on Left Half of Screen for Touch)
+const JOY_MAX_RADIUS = 42;
+function setJoystickAnchor(x, y) {
+  const half = joystickZone.offsetWidth / 2 || 54;
+  joystickZone.style.left = `${x - half}px`;
+  joystickZone.style.top = `${y - half}px`;
+  joystickZone.style.bottom = 'auto';
+  joystickZone.style.right = 'auto';
+}
+
+function resetJoystickAnchor() {
+  joystickZone.style.left = '';
+  joystickZone.style.top = '';
+  joystickZone.style.bottom = '';
+  joystickZone.style.right = '';
+}
+
+function updateJoystickFromOrigin(clientX, clientY, originX, originY) {
+  let dx = clientX - originX;
+  let dy = clientY - originY;
   const dist = Math.hypot(dx, dy);
   if (dist > JOY_MAX_RADIUS) {
     dx = (dx / dist) * JOY_MAX_RADIUS;
@@ -591,35 +613,56 @@ function updateJoystickFromClient(clientX, clientY) {
 joystickZone.addEventListener('pointerdown', (e) => {
   if (!gameStarted) return;
   e.stopPropagation();
+  const rect = joystickZone.getBoundingClientRect();
   joyState.active = true;
+  joyState.isFloating = false;
   joyState.pointerId = e.pointerId;
+  joyState.originX = rect.left + rect.width / 2;
+  joyState.originY = rect.top + rect.height / 2;
   joystickZone.setPointerCapture(e.pointerId);
-  updateJoystickFromClient(e.clientX, e.clientY);
+  updateJoystickFromOrigin(e.clientX, e.clientY, joyState.originX, joyState.originY);
 });
 
 joystickZone.addEventListener('pointermove', (e) => {
   if (!joyState.active || e.pointerId !== joyState.pointerId) return;
   e.stopPropagation();
-  updateJoystickFromClient(e.clientX, e.clientY);
+  updateJoystickFromOrigin(e.clientX, e.clientY, joyState.originX, joyState.originY);
 });
 
 const endJoystick = (e) => {
   if (!joyState.active || e.pointerId !== joyState.pointerId) return;
   joyState.active = false;
+  joyState.isFloating = false;
   joyState.pointerId = null;
   joyState.dx = 0;
   joyState.dy = 0;
   joystickKnob.style.transform = 'translate(0px, 0px)';
+  resetJoystickAnchor();
 };
 joystickZone.addEventListener('pointerup', endJoystick);
 joystickZone.addEventListener('pointercancel', endJoystick);
 
-// Right-Side Look Drag + Direct Card Tap + Right-Half Telekinetic Grab Tap
+// Left-Half Touch Movement + Right-Side Look Drag + Direct Card Tap
 canvas.addEventListener('pointerdown', (e) => {
   if (!gameStarted || !clearOverlay.classList.contains('hidden') || !victoryOverlay.classList.contains('hidden')) {
     return;
   }
   sound.ensureContext();
+
+  // Touch on left half of screen -> floating movement joystick
+  if (e.pointerType === 'touch' && e.clientX < window.innerWidth * 0.5 && !joyState.active) {
+    joyState.active = true;
+    joyState.isFloating = true;
+    joyState.pointerId = e.pointerId;
+    joyState.originX = e.clientX;
+    joyState.originY = e.clientY;
+    joyState.startTime = performance.now();
+    joyState.movedDist = 0;
+    setJoystickAnchor(e.clientX, e.clientY);
+    canvas.setPointerCapture(e.pointerId);
+    return;
+  }
+
   if (lookState.active) return;
 
   lookState.active = true;
@@ -634,6 +677,12 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
+  if (joyState.active && joyState.isFloating && e.pointerId === joyState.pointerId) {
+    joyState.movedDist = Math.max(joyState.movedDist, Math.hypot(e.clientX - joyState.originX, e.clientY - joyState.originY));
+    updateJoystickFromOrigin(e.clientX, e.clientY, joyState.originX, joyState.originY);
+    return;
+  }
+
   if (!lookState.active || e.pointerId !== lookState.pointerId) return;
   const dx = e.clientX - lookState.lastX;
   const dy = e.clientY - lookState.lastY;
@@ -647,6 +696,30 @@ canvas.addEventListener('pointermove', (e) => {
 });
 
 const endLookPointer = (e) => {
+  if (joyState.active && joyState.isFloating && e.pointerId === joyState.pointerId) {
+    const wasTap = joyState.movedDist < 12 && performance.now() - joyState.startTime < 300;
+    joyState.active = false;
+    joyState.isFloating = false;
+    joyState.pointerId = null;
+    joyState.dx = 0;
+    joyState.dy = 0;
+    joystickKnob.style.transform = 'translate(0px, 0px)';
+    resetJoystickAnchor();
+
+    if (wasTap && gameStarted && !gameState.levelCleared) {
+      const ndc = new THREE.Vector2(
+        (e.clientX / window.innerWidth) * 2 - 1,
+        -(e.clientY / window.innerHeight) * 2 + 1
+      );
+      raycaster.setFromCamera(ndc, camera);
+      const cardHits = raycaster.intersectObjects(cardManager.getActiveMeshes(), false);
+      if (cardHits.length > 0 && cardHits[0].object.userData.cardUid) {
+        attemptPullCard(cardHits[0].object.userData.cardUid);
+      }
+    }
+    return;
+  }
+
   if (!lookState.active || e.pointerId !== lookState.pointerId) return;
   const elapsedTap = performance.now() - lookState.startTime;
   const wasTap = lookState.movedDist < 12 && elapsedTap < 360;
@@ -668,7 +741,7 @@ const endLookPointer = (e) => {
   }
 
   // 2. Tap anywhere on right half of screen to pull reticle-locked card
-  if (e.clientX >= window.innerWidth * 0.42 && aimedEntry) {
+  if (e.clientX >= window.innerWidth * 0.5 && aimedEntry) {
     attemptPullCard(aimedEntry.uid);
   }
 };

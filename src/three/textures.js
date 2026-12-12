@@ -5,7 +5,7 @@ import * as THREE from 'three';
  */
 export function loadPbrTextures(renderer) {
   const loader = new THREE.TextureLoader();
-  const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
   const loadTex = (path, { repeat = [1, 1], srgb = true } = {}) => {
     const tex = loader.load(path);

@@ -116,28 +116,28 @@ export function buildFairytaleWorld(scene, textures) {
   meadow.receiveShadow = true;
   worldGroup.add(meadow);
 
-  // 2. 遠方連綿尖峰山脈（抗重複採樣 + 柔和法線）
+  // 2. 遠方連綿尖峰山脈（抗重複採樣 + 山峰高度漸層消除尖端 UV 擠壓）
   const hillMatNear = applyAntiTilingShader(
     new THREE.MeshStandardMaterial({
       map: textures.hill.map,
       normalMap: textures.hill.normalMap,
-      normalScale: new THREE.Vector2(0.55, 0.55),
+      normalScale: new THREE.Vector2(0.5, 0.5),
       color: '#d4ebd0',
       roughness: 0.92,
       metalness: 0.02,
     }),
-    { tintStrength: 0.16, macroFreq: 0.28 }
+    { tintStrength: 0.16, macroFreq: 0.14, heightBlend: true, peakColor: '#dcefe6' }
   );
   const hillMatFar = applyAntiTilingShader(
     new THREE.MeshStandardMaterial({
       map: textures.hill.map,
       normalMap: textures.hill.normalMap,
-      normalScale: new THREE.Vector2(0.45, 0.45),
+      normalScale: new THREE.Vector2(0.4, 0.4),
       color: '#b7decb',
       roughness: 0.94,
       metalness: 0.0,
     }),
-    { tintStrength: 0.12, macroFreq: 0.24 }
+    { tintStrength: 0.12, macroFreq: 0.12, heightBlend: true, peakColor: '#d7ecf2' }
   );
 
   function createPeakedMountainGeo(radius, height, seedOffset) {
