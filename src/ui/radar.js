@@ -1,8 +1,8 @@
-import { GATE_POS, WORLD_RADIUS } from '../three/worldBuilder.js';
+import { GATE_POS, WORLD_RADIUS, WORLD_LANDMARKS } from '../three/worldBuilder.js';
 import { getElementInfo } from '../game/elements.js';
 
 /**
- * 即時旋轉迷你雷達：以玩家面朝方向為上方，顯示魔法密碼大門與各元素卡片相對位置
+ * 即時旋轉迷你雷達：以玩家面朝方向為上方，顯示魔法密碼大門、建築群地標與各元素卡片相對位置
  */
 export class MiniRadar {
   constructor(canvas) {
@@ -22,16 +22,17 @@ export class MiniRadar {
     const cy = s / 2;
     const radius = s / 2 - 5;
     const mapRange = WORLD_RADIUS * 1.05;
+    const scale = (radius - 7) / mapRange;
 
     ctx.clearRect(0, 0, s, s);
 
-    // Translucent deep forest-sky radar backdrop
+    // Translucent deep cosmic space radar backdrop
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     const bg = ctx.createRadialGradient(cx, cy, 4, cx, cy, radius);
-    bg.addColorStop(0, 'rgba(18, 46, 56, 0.78)');
-    bg.addColorStop(1, 'rgba(10, 26, 38, 0.88)');
+    bg.addColorStop(0, 'rgba(8, 16, 36, 0.84)');
+    bg.addColorStop(1, 'rgba(4, 8, 20, 0.92)');
     ctx.fillStyle = bg;
     ctx.fill();
     ctx.lineWidth = 2.5;
@@ -65,10 +66,8 @@ export class MiniRadar {
     const toRadar = (wx, wz) => {
       const dx = wx - playerPos.x;
       const dz = wz - playerPos.z;
-      // Rotate into camera-local frame where forward (-Z) is up (-Y on canvas)
       const rx = dx * cosY - dz * sinY;
       const rz = dx * sinY + dz * cosY;
-      const scale = (radius - 7) / mapRange;
       let px = rx * scale;
       let py = rz * scale;
       const dist = Math.hypot(px, py);
@@ -78,6 +77,41 @@ export class MiniRadar {
       }
       return { x: cx + px, y: cy + py };
     };
+
+    // Draw Architectural Landmarks & Plazas
+    for (const lm of WORLD_LANDMARKS) {
+      if (lm.id === 'gate') continue;
+      const pt = toRadar(lm.x, lm.z);
+      ctx.save();
+      if (lm.shape === 'ring') {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, Math.max(4, lm.radius * scale), 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (lm.shape === 'rect') {
+        const half = Math.max(2.6, lm.radius * scale * 0.82);
+        ctx.globalAlpha = 0.52;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+        ctx.strokeStyle = lm.color;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(pt.x - half, pt.y - half, half * 2, half * 2, 1.5);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        const rPx = Math.max(2.5, lm.radius * scale);
+        ctx.globalAlpha = 0.52;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+        ctx.strokeStyle = lm.color;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, rPx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // Draw Magic Gate marker (Arch icon)
     const gatePt = toRadar(GATE_POS.x, GATE_POS.z);

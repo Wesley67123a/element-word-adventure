@@ -104,6 +104,7 @@ export class ElementCardManager {
 
       const cardMesh = new THREE.Mesh(this.cardGeo, materials);
       cardMesh.userData.cardUid = cardData.uid;
+      cardMesh.castShadow = true;
       cardHolder.add(cardMesh);
 
       const haloMat = new THREE.MeshBasicMaterial({
@@ -119,13 +120,13 @@ export class ElementCardManager {
       const beaconMat = new THREE.MeshBasicMaterial({
         color: info.color,
         transparent: true,
-        opacity: 0.14,
+        opacity: 0.18,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
-      const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.72, 6.2, 12, 1, true), beaconMat);
-      beacon.position.y = 3.1;
+      const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.72, 7.8, 12, 1, true), beaconMat);
+      beacon.position.y = 3.9;
       root.add(beacon);
 
       const groundRingMat = new THREE.MeshBasicMaterial({
@@ -188,7 +189,7 @@ export class ElementCardManager {
       entry.cardHolder.getWorldPosition(_toCard);
       _toCard.sub(_camPos);
       const dist = _toCard.length();
-      if (dist > 46 || dist < 0.8) continue;
+      if (dist > 68 || dist < 0.8) continue;
 
       _dir.copy(_toCard).divideScalar(dist);
       const dot = _camDir.dot(_dir);
@@ -358,10 +359,10 @@ export class ElementCardManager {
       entry.haloMat.color.set(isLocked ? '#34f5c5' : isHinted ? '#fde047' : entry.info.accent);
 
       entry.beaconMat.opacity = isHinted
-        ? 0.26 + Math.sin(elapsed * 6.5) * 0.1
+        ? 0.30 + Math.sin(elapsed * 6.5) * 0.1
         : isLocked
-          ? 0.16
-          : 0.12;
+          ? 0.22
+          : 0.18;
       entry.beaconMat.color.set(isHinted ? '#fde047' : entry.info.color);
 
       const ringPulse = 1.0 + Math.sin(elapsed * 2.8 + entry.phase) * 0.1;

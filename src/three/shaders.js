@@ -84,6 +84,161 @@ export function createFairytaleSkyDome(sunDirection, cloudTex = null) {
 }
 
 /**
+ * 1B. 預設外太空 360° 深空星穹著色器（銀河星雲帶＋極光＋3層無縫閃爍星海＋星體太陽＋流星）
+ */
+export function createSpaceSkyDome(sunDirection, cloudTex = null) {
+  const skyUniforms = {
+    uTime: { value: 0 },
+    uSunDir: { value: sunDirection.clone().normalize() },
+    uCloudTex: { value: cloudTex },
+    uZenithColor: { value: new THREE.Color('#02040a') },
+    uMidSkyColor: { value: new THREE.Color('#070c22') },
+    uHorizonColor: { value: new THREE.Color('#111b3d') },
+    uSunColor: { value: new THREE.Color('#fff5d6') },
+  };
+
+  const material = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: skyUniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vWorldDir;
+      void main() {
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vWorldDir = normalize(position);
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uSunDir;
+      uniform sampler2D uCloudTex;
+      uniform vec3 uZenithColor;
+      uniform vec3 uMidSkyColor;
+      uniform vec3 uHorizonColor;
+      uniform vec3 uSunColor;
+      varying vec3 vWorldDir;
+
+      vec3 hash33(vec3 p) {
+        p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+        p += dot(p, p.yxz + 33.33);
+        return fract((p.xxy + p.yxx) * p.zyx);
+      }
+
+      vec3 starLayer(vec3 dir, float scale, float threshold, float timeVal, float glowPower) {
+        vec3 grid = dir * scale;
+        vec3 cell = floor(grid);
+        vec3 f = fract(grid) - 0.5;
+        vec3 rnd = hash33(cell);
+        if (rnd.x < threshold) return vec3(0.0);
+        vec3 offset = (rnd - 0.5) * 0.52;
+        float d = length(f - offset);
+        float radius = mix(0.13, 0.34, fract(rnd.y * 17.3));
+        float core = smoothstep(radius, 0.0, d);
+        float halo = exp(-d * glowPower) * step(d, 0.48);
+        float twinkle = 0.68 + 0.32 * sin(timeVal * (1.6 + rnd.z * 3.4) + rnd.y * 62.8318);
+        vec3 tint = mix(vec3(0.72, 0.89, 1.0), vec3(1.0, 0.90, 0.72), rnd.y);
+        if (rnd.z > 0.82) tint = mix(tint, vec3(0.92, 0.74, 1.0), 0.6);
+        return tint * (core * 1.45 + halo * 0.44) * twinkle;
+      }
+
+      void main() {
+        vec3 dir = normalize(vWorldDir);
+        float elev = clamp(dir.y, 0.0, 1.0);
+
+        // Deep cosmic vertical gradient
+        vec3 sky = mix(uHorizonColor, uMidSkyColor, pow(elev, 0.45));
+        sky = mix(sky, uZenithColor, pow(elev, 1.15));
+        if (dir.y < 0.0) {
+          sky = mix(uHorizonColor, vec3(0.01, 0.02, 0.05), clamp(-dir.y * 2.5, 0.0, 1.0));
+        }
+
+        // Tilted Milky Way & multi-hue cosmic nebulae (no atan polar seam)
+        float cTilt = 0.829;
+        float sTilt = 0.559;
+        vec3 galDir = vec3(
+          dir.x * cTilt - dir.y * sTilt,
+          dir.x * sTilt + dir.y * cTilt,
+          dir.z
+        );
+        float galBand = exp(-abs(galDir.y + 0.12 * sin(galDir.z * 2.4)) * 3.0);
+
+        vec2 nebUV = vec2(galDir.x * 0.42 + galDir.z * 0.28, galDir.y * 0.82) + vec2(uTime * 0.0022, uTime * 0.0010);
+        vec2 nebUV2 = vec2(dir.x * 0.34 - dir.z * 0.36, dir.y * 0.58) - vec2(uTime * 0.0016, -uTime * 0.0009);
+        float n1 = texture2D(uCloudTex, nebUV).r;
+        float n2 = texture2D(uCloudTex, nebUV2 * 1.65 + vec2(0.37, 0.61)).r;
+        float n3 = texture2D(uCloudTex, nebUV * 2.95 + vec2(0.19, 0.83)).r;
+
+        float nebMask = smoothstep(0.18, 0.82, n1 * 0.65 + n2 * 0.45);
+        float dustLane = smoothstep(0.36, 0.78, n3);
+        float horizonFade = smoothstep(-0.08, 0.12, dir.y);
+
+        vec3 colCyan = vec3(0.13, 0.83, 0.93);
+        vec3 colViolet = vec3(0.66, 0.33, 0.97);
+        vec3 colSapphire = vec3(0.15, 0.39, 0.92);
+        vec3 colGold = vec3(0.96, 0.62, 0.04);
+
+        vec3 nebulaCol = mix(colSapphire, colViolet, smoothstep(0.25, 0.75, n2));
+        nebulaCol = mix(nebulaCol, colCyan, smoothstep(0.45, 0.88, n1) * 0.75);
+        nebulaCol = mix(nebulaCol, colGold, pow(galBand, 2.2) * smoothstep(0.55, 0.92, n1) * 0.52);
+        nebulaCol *= (1.0 - dustLane * 0.52);
+
+        sky += nebulaCol * nebMask * (0.28 + galBand * 0.62) * horizonFade;
+
+        // Subtle horizon aurora ribbon
+        float auroraBand = smoothstep(0.01, 0.09, dir.y) * smoothstep(0.30, 0.10, dir.y);
+        float waveA = sin(dir.x * 7.5 + dir.z * 5.2 + uTime * 0.45) * 0.5 + 0.5;
+        float waveB = cos(dir.x * 4.2 - dir.z * 8.1 - uTime * 0.32) * 0.5 + 0.5;
+        vec3 auroraCol = mix(vec3(0.08, 0.92, 0.78), vec3(0.62, 0.32, 0.98), waveB);
+        sky += auroraCol * auroraBand * pow(waveA, 1.8) * 0.25;
+
+        // 3-layer seamless 3D starfield
+        if (dir.y > -0.1) {
+          float starFade = smoothstep(-0.08, 0.08, dir.y);
+          vec3 stars = vec3(0.0);
+          stars += starLayer(dir, 190.0, 0.935, uTime, 9.5) * 0.55;
+          stars += starLayer(dir, 95.0, 0.955, uTime * 1.15, 7.5) * 0.95;
+          stars += starLayer(dir, 42.0, 0.972, uTime * 0.85, 5.5) * 1.35;
+          sky += stars * starFade;
+        }
+
+        // Periodic shooting star every ~5.5 seconds
+        float meteorCycle = mod(uTime * 0.18, 1.0);
+        if (meteorCycle < 0.16 && dir.y > 0.14) {
+          float mt = meteorCycle / 0.16;
+          vec3 mStart = normalize(vec3(-0.45, 0.72, -0.52));
+          vec3 mEnd = normalize(vec3(0.28, 0.36, -0.88));
+          vec3 mPos = normalize(mix(mStart, mEnd, mt));
+          vec3 mTail = normalize(mix(mStart, mEnd, max(0.0, mt - 0.28)));
+          vec3 seg = mPos - mTail;
+          float segLenSq = max(dot(seg, seg), 0.00001);
+          float proj = clamp(dot(dir - mTail, seg) / segLenSq, 0.0, 1.0);
+          float distToSeg = length(dir - (mTail + seg * proj));
+          float streak = smoothstep(0.0075, 0.0005, distToSeg) * proj * sin(mt * 3.14159);
+          sky += vec3(0.85, 0.97, 1.0) * streak * 2.2;
+        }
+
+        // Celestial Star-Sun beacon aligned with directional key light
+        float sunCos = max(dot(dir, uSunDir), 0.0);
+        float corona = pow(sunCos, 14.0) * 0.34 + pow(sunCos, 96.0) * 0.72;
+        float disc = smoothstep(0.9975, 0.9994, sunCos);
+        sky += uSunColor * corona;
+        sky = mix(sky, vec3(1.0, 0.98, 0.92), disc);
+
+        // Soft twilight mist right along horizon
+        float mist = exp(-abs(dir.y) * 13.0) * 0.24;
+        sky = mix(sky, uHorizonColor, mist);
+
+        gl_FragColor = vec4(sky, 1.0);
+      }
+    `,
+  });
+
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(340, 56, 36), material);
+  return { mesh, uniforms: skyUniforms };
+}
+
+/**
  * 2. 雙開魔法大門內的旋轉發光傳送門 GLSL Shader
  */
 export function createPortalVortexMaterial() {
@@ -146,8 +301,8 @@ export function createPortalVortexMaterial() {
 export function createSunbeamMaterial() {
   const uniforms = {
     uTime: { value: 0 },
-    uColor: { value: new THREE.Color('#fff2b2') },
-    uIntensity: { value: 0.24 },
+    uColor: { value: new THREE.Color('#dbeafe') },
+    uIntensity: { value: 0.26 },
   };
 
   const material = new THREE.ShaderMaterial({

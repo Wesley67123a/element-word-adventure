@@ -3,6 +3,15 @@ import assert from 'node:assert/strict';
 import { ELEMENTS, getElementInfo } from '../src/game/elements.js';
 import { LEVELS } from '../src/game/levels.js';
 import { GameState, validateEnglishWord } from '../src/game/gameState.js';
+import {
+  WORLD_RADIUS,
+  WALK_BOUNDARY,
+  GATE_POS,
+  PLAYER_SPAWN_Z,
+  WORLD_LANDMARKS,
+  WORLD_COLLIDERS,
+  resolveWorldCollision,
+} from '../src/three/worldBuilder.js';
 
 test('all 3 levels have 16 elements and complete 118-element encyclopedia entries', () => {
   assert.equal(LEVELS.length, 3);
@@ -158,4 +167,51 @@ test('completing all 3 levels with different free words earns all 3 keys', () =>
   }
 
   assert.equal(gs.earnedKeys.size, 3);
+});
+
+test('expanded world has >= 9 landmarks, >= 20 colliders, and radius >= 60', () => {
+  assert.ok(WORLD_RADIUS >= 60);
+  assert.ok(WALK_BOUNDARY >= 55);
+  assert.ok(WORLD_LANDMARKS.length >= 9);
+  assert.ok(WORLD_COLLIDERS.length >= 20);
+});
+
+test('all level spawnSlots lie inside WALK_BOUNDARY and clear of GATE_POS, spawn, and WORLD_COLLIDERS', () => {
+  for (const level of LEVELS) {
+    assert.equal(level.spawnSlots.length, 16);
+    for (const slot of level.spawnSlots) {
+      const distFromOrigin = Math.hypot(slot.x, slot.z);
+      assert.ok(
+        distFromOrigin <= WALK_BOUNDARY - 4,
+        `Level ${level.id} slot (${slot.x}, ${slot.z}) too close to outer boundary`
+      );
+      const distFromGate = Math.hypot(slot.x - GATE_POS.x, slot.z - GATE_POS.z);
+      assert.ok(
+        distFromGate >= 6.0,
+        `Level ${level.id} slot (${slot.x}, ${slot.z}) too close to GATE_POS`
+      );
+      const distFromSpawn = Math.hypot(slot.x, slot.z - PLAYER_SPAWN_Z);
+      assert.ok(
+        distFromSpawn >= 6.0,
+        `Level ${level.id} slot (${slot.x}, ${slot.z}) too close to player spawn`
+      );
+      for (const c of WORLD_COLLIDERS) {
+        const d = Math.hypot(slot.x - c.x, slot.z - c.z);
+        assert.ok(
+          d > c.r + 1.0,
+          `Level ${level.id} slot (${slot.x}, ${slot.z}) overlaps collider at (${c.x}, ${c.z}, r=${c.r})`
+        );
+      }
+    }
+  }
+});
+
+test('resolveWorldCollision slides out of buildings and clamps inside WALK_BOUNDARY', () => {
+  // Push outside East Observatory Dome (38, -6, r=6.8) with playerRadius 0.85
+  const obsRes = resolveWorldCollision(38.0, -5.0, 0.85);
+  assert.ok(Math.hypot(obsRes.x - 38.0, obsRes.z - -6.0) >= 6.8 + 0.85 - 1e-4);
+
+  // Clamp outside WALK_BOUNDARY
+  const edgeRes = resolveWorldCollision(90.0, 0.0, 0.85);
+  assert.ok(Math.hypot(edgeRes.x, edgeRes.z) <= WALK_BOUNDARY);
 });

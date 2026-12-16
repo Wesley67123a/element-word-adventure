@@ -140,7 +140,7 @@ export function buildGateAndClueArea(scene, textures) {
   }
 
   // Dynamic Gate PointLight (warm golden amber -> bright turquoise emerald on unlock)
-  const gateLight = new THREE.PointLight('#ffcb6b', 4.2, 26, 1.6);
+  const gateLight = new THREE.PointLight('#ffcb6b', 5.0, 32, 1.5);
   gateLight.position.set(0, 5.2, 2.4);
   gateGroup.add(gateLight);
 
@@ -257,9 +257,13 @@ export function buildGateAndClueArea(scene, textures) {
   // 現場 3D 線索展示台 + 謎語木牌（位於大門右前方，面向玩家出生方向）
   // =====================================================================
   const clueArea = new THREE.Group();
-  clueArea.position.set(5.4, 0, -17.4);
+  clueArea.position.set(5.8, 0, GATE_POS.z + 5.4);
   clueArea.rotation.y = -0.32;
   scene.add(clueArea);
+
+  const clueLight = new THREE.PointLight('#ffe599', 2.8, 15, 1.5);
+  clueLight.position.set(0, 4.2, 1.2);
+  clueArea.add(clueLight);
 
   // Carved stone display pedestal
   const pedestalBase = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.78, 0.35, 16), stoneArchMat);
@@ -761,7 +765,7 @@ export function buildGateAndClueArea(scene, textures) {
 
       // Update gate dynamic light & crystal lantern colors
       gateLight.color.lerpColors(lockedLightCol, unlockedLightCol, doorOpenAmount);
-      gateLight.intensity = 4.2 + doorOpenAmount * 4.5 + Math.sin(elapsed * 3.0) * 0.45;
+      gateLight.intensity = 5.0 + doorOpenAmount * 4.5 + Math.sin(elapsed * 3.0) * 0.45;
       crystalMat.emissive.lerpColors(lockedCrystalCol, unlockedCrystalCol, doorOpenAmount);
       crystalMat.color.lerpColors(lockedLightCol, unlockedLightCol, doorOpenAmount);
       runeStripMat.emissive.lerpColors(lockedCrystalCol, unlockedCrystalCol, doorOpenAmount);
@@ -782,7 +786,7 @@ export function buildGateAndClueArea(scene, textures) {
       portalFloorRing.material.opacity = doorOpenAmount * (0.55 + Math.sin(elapsed * 4.0) * 0.15);
       sunbeamUniforms.uTime.value = elapsed;
       sunbeamUniforms.uColor.value.lerpColors(
-        new THREE.Color('#fff2b2'),
+        new THREE.Color('#dbeafe'),
         new THREE.Color('#99f6e4'),
         doorOpenAmount * 0.75
       );

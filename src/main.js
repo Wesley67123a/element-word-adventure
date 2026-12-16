@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { GameState } from './game/gameState.js';
 import { LEVELS } from './game/levels.js';
 import { ELEMENTS, getElementInfo } from './game/elements.js';
-import { loadPbrTextures, createFairytaleEnvMap } from './three/textures.js';
-import { createFairytaleSkyDome } from './three/shaders.js';
-import { buildFairytaleWorld, WALK_BOUNDARY, GATE_POS } from './three/worldBuilder.js';
+import { loadPbrTextures, createSpaceEnvMap } from './three/textures.js';
+import { createSpaceSkyDome } from './three/shaders.js';
+import { buildFairytaleWorld, GATE_POS, PLAYER_SPAWN_Z, resolveWorldCollision } from './three/worldBuilder.js';
 import { buildGateAndClueArea } from './three/gateAndClues.js';
 import { ElementCardManager } from './three/elementCards.js';
 import { SoundEngine } from './audio/soundEngine.js';
@@ -99,45 +99,45 @@ renderer.setPixelRatio(getTargetDPR());
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.04;
+renderer.toneMappingExposure = 1.08;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2('#c8e8f8', 0.0068);
+scene.fog = new THREE.FogExp2('#091024', 0.0028);
 
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 220);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 450);
 
-const hemiLight = new THREE.HemisphereLight('#b6e3ff', '#4b7a42', 0.66);
+const hemiLight = new THREE.HemisphereLight('#5c82ff', '#131d36', 0.52);
 scene.add(hemiLight);
 
-const sunDir = new THREE.Vector3(24, 32, 18);
-const sunLight = new THREE.DirectionalLight('#fff2d2', 2.3);
+const sunDir = new THREE.Vector3(36, 30, 26);
+const sunLight = new THREE.DirectionalLight('#fff3db', 2.9);
 sunLight.position.copy(sunDir);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.width = 1024;
-sunLight.shadow.mapSize.height = 1024;
+sunLight.shadow.mapSize.set(2048, 2048);
 sunLight.shadow.camera.near = 4;
-sunLight.shadow.camera.far = 96;
-const shadowBound = 32;
+sunLight.shadow.camera.far = 145;
+const shadowBound = 46;
 sunLight.shadow.camera.left = -shadowBound;
 sunLight.shadow.camera.right = shadowBound;
 sunLight.shadow.camera.top = shadowBound;
 sunLight.shadow.camera.bottom = -shadowBound;
-sunLight.shadow.bias = -0.0004;
-sunLight.shadow.normalBias = 0.035;
+sunLight.shadow.bias = -0.0005;
+sunLight.shadow.normalBias = 0.032;
 scene.add(sunLight);
+scene.add(sunLight.target);
 
-const fillLight = new THREE.DirectionalLight('#8cc8f5', 0.38);
-fillLight.position.set(-22, 16, -24);
+const fillLight = new THREE.DirectionalLight('#67e8f9', 0.65);
+fillLight.position.set(-34, 20, -30);
 scene.add(fillLight);
 
-scene.environment = createFairytaleEnvMap(renderer);
-scene.environmentIntensity = 0.88;
+scene.environment = createSpaceEnvMap(renderer);
+scene.environmentIntensity = 0.56;
 
 const textures = loadPbrTextures(renderer);
 
-const skyDome = createFairytaleSkyDome(sunDir, textures.skyClouds);
+const skyDome = createSpaceSkyDome(sunDir, textures.skyClouds);
 scene.add(skyDome.mesh);
 
 const world = buildFairytaleWorld(scene, textures);
@@ -155,10 +155,10 @@ world.setGrassDensity(ultraQuality);
 // 3. PLAYER FIRST-PERSON RIG & SMOOTH INPUT STATE
 // =========================================================================
 const PLAYER_EYE_HEIGHT = 1.72;
-const MOVE_SPEED = 11.2;
-const playerPos = new THREE.Vector3(0, PLAYER_EYE_HEIGHT, 16.5);
+const MOVE_SPEED = 13.8;
+const playerPos = new THREE.Vector3(0, PLAYER_EYE_HEIGHT, PLAYER_SPAWN_Z);
 let playerYaw = 0;
-let playerPitch = 0.02;
+let playerPitch = 0.05;
 let walkBobTime = 0;
 
 let gameStarted = false;
@@ -206,9 +206,9 @@ function cancelActivePointers() {
 }
 
 function resetPlayerPosition() {
-  playerPos.set(0, PLAYER_EYE_HEIGHT, 14.5);
+  playerPos.set(0, PLAYER_EYE_HEIGHT, PLAYER_SPAWN_Z);
   playerYaw = 0;
-  playerPitch = 0.04;
+  playerPitch = 0.05;
 }
 
 // =========================================================================
@@ -506,7 +506,13 @@ btnQuality.addEventListener('click', () => {
   ultraQuality = !ultraQuality;
   qualityLabelEl.textContent = ultraQuality ? '高畫質' : '流暢';
   renderer.setPixelRatio(getTargetDPR());
-  renderer.shadowMap.enabled = ultraQuality;
+  renderer.shadowMap.enabled = true;
+  const shadowRes = ultraQuality ? 2048 : 1024;
+  sunLight.shadow.mapSize.set(shadowRes, shadowRes);
+  if (sunLight.shadow.map) {
+    sunLight.shadow.map.dispose();
+    sunLight.shadow.map = null;
+  }
   world.setGrassDensity(ultraQuality);
 });
 
@@ -825,19 +831,17 @@ function updatePlayerMovement(dt) {
     const nextX = playerPos.x + (forwardVec.x * moveForward + rightVec.x * moveRight) * MOVE_SPEED * dt;
     const nextZ = playerPos.z + (forwardVec.z * moveForward + rightVec.z * moveRight) * MOVE_SPEED * dt;
 
-    // Meadow fence circular boundary
-    const distFromCenter = Math.hypot(nextX, nextZ);
-    if (distFromCenter < WALK_BOUNDARY) {
-      // Gate pillar & closed-door collision
-      const nearGateZ = nextZ < GATE_POS.z + 1.45 && nextZ > GATE_POS.z - 2.0;
-      const hitLeftPillar = nearGateZ && nextX < -2.1 && nextX > -4.6;
-      const hitRightPillar = nearGateZ && nextX > 2.1 && nextX < 4.6;
-      const hitClosedDoor = !gameState.gateUnlocked && nearGateZ && Math.abs(nextX) <= 2.3;
+    const resolved = resolveWorldCollision(nextX, nextZ, 0.85);
 
-      if (!hitLeftPillar && !hitRightPillar && !hitClosedDoor) {
-        playerPos.x = nextX;
-        playerPos.z = nextZ;
-      }
+    // Gate pillar & closed-door collision
+    const nearGateZ = resolved.z < GATE_POS.z + 1.45 && resolved.z > GATE_POS.z - 2.0;
+    const hitLeftPillar = nearGateZ && resolved.x < -2.1 && resolved.x > -4.6;
+    const hitRightPillar = nearGateZ && resolved.x > 2.1 && resolved.x < 4.6;
+    const hitClosedDoor = !gameState.gateUnlocked && nearGateZ && Math.abs(resolved.x) <= 2.3;
+
+    if (!hitLeftPillar && !hitRightPillar && !hitClosedDoor) {
+      playerPos.x = resolved.x;
+      playerPos.z = resolved.z;
     }
 
     walkBobTime += dt * 9.5;
@@ -865,8 +869,8 @@ function animate() {
   confetti2d.update(dt);
 
   if (!gameStarted) {
-    camera.position.set(Math.sin(elapsed * 0.22) * 3.8, 3.1, 13.5);
-    camera.lookAt(1.2, 3.2, -19.0);
+    camera.position.set(Math.sin(elapsed * 0.2) * 6.5, 4.6, 23.5);
+    camera.lookAt(0, 4.2, GATE_POS.z + 2.0);
   } else {
     updatePlayerMovement(dt);
 
@@ -906,6 +910,12 @@ function animate() {
       });
     }
   }
+
+  // Player-following texel-snapped directional shadow frustum for crisp real-time shadows
+  const snapX = Math.round(camera.position.x);
+  const snapZ = Math.round(camera.position.z);
+  sunLight.target.position.set(snapX, 0, snapZ);
+  sunLight.position.set(snapX + sunDir.x, sunDir.y, snapZ + sunDir.z);
 
   renderer.render(scene, camera);
 }
