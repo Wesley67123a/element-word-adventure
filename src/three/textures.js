@@ -5,7 +5,7 @@ import * as THREE from 'three';
  */
 export function loadPbrTextures(renderer) {
   const loader = new THREE.TextureLoader();
-  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
 
   const loadTex = (path, { repeat = [1, 1], srgb = true } = {}) => {
     const tex = loader.load(path);
@@ -165,34 +165,34 @@ export function createFairytaleEnvMap(renderer) {
 }
 
 /**
- * 使用 PMREMGenerator 建立 1024x512 外太空銀河與星雲環境反射貼圖
+ * 使用 PMREMGenerator 建立 2048x1024 高解析外太空銀河、極光與星芒環境反射貼圖
  */
 export function createSpaceEnvMap(renderer) {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
+  canvas.width = 2048;
+  canvas.height = 1024;
   const ctx = canvas.getContext('2d');
 
   // Deep cosmic sky upper hemisphere + dark emerald-slate lower ground bounce
-  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  const grad = ctx.createLinearGradient(0, 0, 0, 1024);
   grad.addColorStop(0.0, '#040714');
   grad.addColorStop(0.28, '#0d1838');
   grad.addColorStop(0.47, '#1a2855');
   grad.addColorStop(0.52, '#1f3a3d');
   grad.addColorStop(1.0, '#0d1824');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 1024, 512);
+  ctx.fillRect(0, 0, 2048, 1024);
 
   // Soft luminous cyan, violet, and gold nebula patches in upper hemisphere
   const nebPatches = [
-    { x: 220, y: 120, r: 170, c0: 'rgba(34,211,238,0.45)', c1: 'rgba(34,211,238,0)' },
-    { x: 480, y: 95, r: 190, c0: 'rgba(168,85,247,0.42)', c1: 'rgba(168,85,247,0)' },
-    { x: 760, y: 165, r: 160, c0: 'rgba(251,191,36,0.35)', c1: 'rgba(251,191,36,0)' },
-    { x: 900, y: 110, r: 145, c0: 'rgba(56,189,248,0.38)', c1: 'rgba(56,189,248,0)' },
-    { x: 110, y: 175, r: 130, c0: 'rgba(168,85,247,0.32)', c1: 'rgba(168,85,247,0)' },
+    { x: 440, y: 240, r: 340, c0: 'rgba(34,211,238,0.48)', c1: 'rgba(34,211,238,0)' },
+    { x: 960, y: 190, r: 380, c0: 'rgba(168,85,247,0.45)', c1: 'rgba(168,85,247,0)' },
+    { x: 1520, y: 330, r: 320, c0: 'rgba(251,191,36,0.38)', c1: 'rgba(251,191,36,0)' },
+    { x: 1800, y: 220, r: 290, c0: 'rgba(56,189,248,0.42)', c1: 'rgba(56,189,248,0)' },
+    { x: 220, y: 350, r: 260, c0: 'rgba(168,85,247,0.34)', c1: 'rgba(168,85,247,0)' },
   ];
   for (const p of nebPatches) {
-    const ng = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, p.r);
+    const ng = ctx.createRadialGradient(p.x, p.y, 18, p.x, p.y, p.r);
     ng.addColorStop(0, p.c0);
     ng.addColorStop(1, p.c1);
     ctx.fillStyle = ng;
@@ -201,17 +201,37 @@ export function createSpaceEnvMap(renderer) {
     ctx.fill();
   }
 
+  // Soft cyan-emerald aurora band near the horizon for rich metallic horizon reflections
+  const aurora = ctx.createLinearGradient(0, 420, 0, 500);
+  aurora.addColorStop(0.0, 'rgba(34, 211, 238, 0)');
+  aurora.addColorStop(0.45, 'rgba(52, 245, 197, 0.34)');
+  aurora.addColorStop(0.8, 'rgba(168, 85, 247, 0.22)');
+  aurora.addColorStop(1.0, 'rgba(168, 85, 247, 0)');
+  ctx.fillStyle = aurora;
+  ctx.fillRect(0, 420, 2048, 80);
+
+  // Pinpoint specular star glints across upper sky
+  for (let i = 0; i < 140; i++) {
+    const sx = (i * 293 + 83) % 2048;
+    const sy = 24 + ((i * 179) % 420);
+    const sr = 1.4 + (i % 4) * 0.7;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(224,242,254,0.9)' : i % 3 === 1 ? 'rgba(254,240,138,0.9)' : 'rgba(233,213,255,0.85)';
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   // Crisp bright star-sun reflection disc for crisp metallic & glass specular highlights
-  const sunX = 720;
-  const sunY = 148;
-  const sunGlow = ctx.createRadialGradient(sunX, sunY, 6, sunX, sunY, 120);
-  sunGlow.addColorStop(0, 'rgba(255,255,250,1)');
-  sunGlow.addColorStop(0.16, 'rgba(255,243,210,0.92)');
-  sunGlow.addColorStop(0.45, 'rgba(165,243,252,0.34)');
+  const sunX = 1440;
+  const sunY = 296;
+  const sunGlow = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 210);
+  sunGlow.addColorStop(0, 'rgba(255,255,252,1)');
+  sunGlow.addColorStop(0.16, 'rgba(255,244,212,0.96)');
+  sunGlow.addColorStop(0.44, 'rgba(165,243,252,0.40)');
   sunGlow.addColorStop(1, 'rgba(165,243,252,0)');
   ctx.fillStyle = sunGlow;
   ctx.beginPath();
-  ctx.arc(sunX, sunY, 120, 0, Math.PI * 2);
+  ctx.arc(sunX, sunY, 210, 0, Math.PI * 2);
   ctx.fill();
 
   const equirect = new THREE.CanvasTexture(canvas);
@@ -639,51 +659,59 @@ export function createLatteArtTexture() {
 }
 
 /**
- * 氣態巨行星條紋雲帶貼圖（藍寶石、青綠與奶油金大氣漩渦）
+ * 氣態巨行星 1024x512 條紋雲帶貼圖（藍寶石、青綠與奶油金大氣雙漩渦）
  */
 export function createGasGiantTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
+  canvas.width = 1024;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d');
 
   const bands = [
-    [0.0, '#172554'],
-    [0.14, '#1e3a8a'],
-    [0.26, '#38bdf8'],
-    [0.36, '#e0f2fe'],
+    [0.0, '#0f172a'],
+    [0.10, '#172554'],
+    [0.20, '#1e3a8a'],
+    [0.29, '#38bdf8'],
+    [0.37, '#e0f2fe'],
     [0.45, '#fde68a'],
     [0.54, '#22d3ee'],
-    [0.64, '#1d4ed8'],
-    [0.74, '#f5d0fe'],
-    [0.85, '#1e40af'],
+    [0.63, '#1d4ed8'],
+    [0.72, '#f5d0fe'],
+    [0.82, '#1e40af'],
+    [0.91, '#172554'],
     [1.0, '#0f172a'],
   ];
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
   for (const [stop, col] of bands) grad.addColorStop(stop, col);
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillRect(0, 0, 1024, 512);
 
-  // Subtle wavy horizontal wind shear streaks
-  for (let i = 0; i < 28; i++) {
-    const y = 10 + i * 8.6;
-    ctx.strokeStyle = i % 2 === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.18)';
-    ctx.lineWidth = 2 + (i % 3);
+  // Fine wavy horizontal wind shear streaks
+  for (let i = 0; i < 48; i++) {
+    const y = 12 + i * 10.2;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(255,255,255,0.13)' : 'rgba(15,23,42,0.2)';
+    ctx.lineWidth = 2 + (i % 4);
     ctx.beginPath();
     ctx.moveTo(0, y);
-    ctx.bezierCurveTo(170, y + ((i % 3) - 1) * 7, 340, y - ((i % 3) - 1) * 7, 512, y);
+    ctx.bezierCurveTo(320, y + ((i % 3) - 1) * 14, 680, y - ((i % 3) - 1) * 14, 1024, y);
     ctx.stroke();
   }
 
-  // Luminous atmospheric vortex storm oval
-  const storm = ctx.createRadialGradient(320, 148, 4, 320, 148, 36);
-  storm.addColorStop(0, 'rgba(254,240,138,0.85)');
-  storm.addColorStop(0.45, 'rgba(56,189,248,0.55)');
-  storm.addColorStop(1, 'rgba(56,189,248,0)');
-  ctx.fillStyle = storm;
-  ctx.beginPath();
-  ctx.ellipse(320, 148, 36, 18, 0.1, 0, Math.PI * 2);
-  ctx.fill();
+  // Dual luminous atmospheric vortex storm eddies
+  const storms = [
+    { x: 640, y: 292, rx: 68, ry: 34, c0: 'rgba(254,240,138,0.88)', c1: 'rgba(56,189,248,0.58)' },
+    { x: 310, y: 196, rx: 46, ry: 22, c0: 'rgba(224,242,254,0.82)', c1: 'rgba(168,85,247,0.48)' },
+  ];
+  for (const s of storms) {
+    const storm = ctx.createRadialGradient(s.x, s.y, 6, s.x, s.y, s.rx);
+    storm.addColorStop(0, s.c0);
+    storm.addColorStop(0.45, s.c1);
+    storm.addColorStop(1, 'rgba(56,189,248,0)');
+    ctx.fillStyle = storm;
+    ctx.beginPath();
+    ctx.ellipse(s.x, s.y, s.rx, s.ry, 0.08, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -725,36 +753,54 @@ export function createPlanetRingTexture() {
 }
 
 /**
- * 玫瑰冰晶衛星表面與撞擊坑貼圖
+ * 玫瑰冰晶衛星 1024x512 表面、月海與撞擊坑邊緣貼圖
  */
 export function createCraterMoonTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
+  canvas.width = 1024;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d');
 
-  const grad = ctx.createLinearGradient(0, 0, 512, 256);
+  const grad = ctx.createLinearGradient(0, 0, 1024, 512);
   grad.addColorStop(0, '#e2e8f0');
   grad.addColorStop(0.5, '#cbd5e1');
   grad.addColorStop(1, '#ddd6fe');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // Subtle darker lunar maria patches
+  const maria = [
+    [240, 210, 110, 74],
+    [540, 180, 130, 82],
+    [760, 290, 105, 68],
+  ];
+  for (const [mx, my, rx, ry] of maria) {
+    const mg = ctx.createRadialGradient(mx, my, 12, mx, my, rx);
+    mg.addColorStop(0, 'rgba(100, 116, 139, 0.34)');
+    mg.addColorStop(1, 'rgba(100, 116, 139, 0)');
+    ctx.fillStyle = mg;
+    ctx.beginPath();
+    ctx.ellipse(mx, my, rx, ry, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   const craters = [
-    [95, 78, 22],
-    [180, 145, 30],
-    [290, 66, 18],
-    [355, 165, 26],
-    [435, 92, 16],
-    [130, 196, 14],
-    [248, 112, 12],
-    [405, 198, 20],
+    [190, 156, 42],
+    [360, 290, 58],
+    [580, 132, 34],
+    [710, 330, 50],
+    [870, 184, 30],
+    [260, 392, 26],
+    [496, 224, 24],
+    [810, 396, 38],
+    [120, 280, 22],
+    [640, 260, 28],
   ];
   for (const [x, y, r] of craters) {
     const cg = ctx.createRadialGradient(x - r * 0.25, y - r * 0.25, r * 0.1, x, y, r);
-    cg.addColorStop(0, 'rgba(100, 116, 139, 0.48)');
-    cg.addColorStop(0.75, 'rgba(148, 163, 184, 0.28)');
-    cg.addColorStop(0.92, 'rgba(255, 255, 255, 0.55)');
+    cg.addColorStop(0, 'rgba(71, 85, 105, 0.56)');
+    cg.addColorStop(0.74, 'rgba(148, 163, 184, 0.32)');
+    cg.addColorStop(0.92, 'rgba(255, 255, 255, 0.72)');
     cg.addColorStop(1, 'rgba(255, 255, 255, 0)');
     ctx.fillStyle = cg;
     ctx.beginPath();

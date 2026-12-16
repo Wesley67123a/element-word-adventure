@@ -169,11 +169,22 @@ test('completing all 3 levels with different free words earns all 3 keys', () =>
   assert.equal(gs.earnedKeys.size, 3);
 });
 
-test('expanded world has >= 9 landmarks, >= 20 colliders, and radius >= 60', () => {
+test('expanded world has >= 9 landmarks, >= 24 colliders (including mirror pools), and radius >= 60', () => {
   assert.ok(WORLD_RADIUS >= 60);
   assert.ok(WALK_BOUNDARY >= 55);
   assert.ok(WORLD_LANDMARKS.length >= 9);
-  assert.ok(WORLD_COLLIDERS.length >= 20);
+  assert.ok(WORLD_COLLIDERS.length >= 24);
+  for (const [px, pz] of [
+    [12.6, 9.2],
+    [-12.6, 9.2],
+    [14.5, -14.0],
+    [-14.5, -14.0],
+  ]) {
+    assert.ok(
+      WORLD_COLLIDERS.some((c) => Math.hypot(c.x - px, c.z - pz) < 0.05 && c.r >= 2.5),
+      `Missing Starlight Mirror Pool collider near (${px}, ${pz})`
+    );
+  }
 });
 
 test('all level spawnSlots lie inside WALK_BOUNDARY and clear of GATE_POS, spawn, and WORLD_COLLIDERS', () => {

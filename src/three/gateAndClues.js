@@ -111,12 +111,14 @@ export function buildGateAndClueArea(scene, textures) {
 
   // Twin levitating magic crystal lanterns on pillars
   const crystals = [];
-  const crystalMat = new THREE.MeshStandardMaterial({
+  const crystalMat = new THREE.MeshPhysicalMaterial({
     color: '#ffe066',
     emissive: '#ffae2b',
-    emissiveIntensity: 1.0,
+    emissiveIntensity: 1.75,
     roughness: 0.14,
     metalness: 0.2,
+    clearcoat: 1.0,
+    iridescence: 0.75,
   });
 
   for (const side of [-1, 1]) {
@@ -177,13 +179,18 @@ export function buildGateAndClueArea(scene, textures) {
   rightDoorPivot.position.set(2.22, 0.54, 0.12);
   gateGroup.add(rightDoorPivot);
 
-  const runeStripMat = new THREE.MeshStandardMaterial({
+  const runeStripMat = new THREE.MeshPhysicalMaterial({
     color: '#fde68a',
     emissive: '#f59e0b',
-    emissiveIntensity: 0.9,
+    emissiveIntensity: 1.75,
     roughness: 0.2,
     metalness: 0.4,
+    clearcoat: 1.0,
+    iridescence: 0.75,
   });
+  const archHalo = new THREE.Mesh(new THREE.TorusGeometry(2.82, 0.06, 10, 48, Math.PI), runeStripMat);
+  archHalo.position.set(0, 4.95, 0.92);
+  gateGroup.add(archHalo);
 
   function buildDoorLeaf(side) {
     const leaf = new THREE.Group();

@@ -30,13 +30,15 @@ export class ElementCardManager {
     this.hintedSymbol = null;
 
     this.cardGeo = new THREE.BoxGeometry(1.52, 1.9, 0.09);
-    this.rimMat = new THREE.MeshStandardMaterial({
+    this.rimMat = new THREE.MeshPhysicalMaterial({
       map: textures?.brass?.map || null,
       normalMap: textures?.brass?.normalMap || null,
       roughnessMap: textures?.brass?.roughnessMap || null,
       color: '#f8d264',
-      metalness: 0.88,
-      roughness: 0.22,
+      metalness: 0.94,
+      roughness: 0.16,
+      clearcoat: 0.85,
+      envMapIntensity: 1.5,
     });
     this.trailGeo = new THREE.SpriteMaterial({
       map: glowTex,
@@ -76,17 +78,24 @@ export class ElementCardManager {
       root.position.set(cardData.x, 0, cardData.z);
       this.scene.add(root);
 
-      // Front & Back foil card material with engraved Bohr orbital normal relief (fast MeshStandardMaterial)
-      const faceMat = new THREE.MeshStandardMaterial({
+      // Front & Back foil card material with engraved Bohr orbital normal relief & holographic clearcoat
+      const faceMat = new THREE.MeshPhysicalMaterial({
         map: tex,
         normalMap: this.textures?.cardFoil?.normalMap || null,
         normalScale: new THREE.Vector2(0.28, 0.28),
         roughnessMap: this.textures?.cardFoil?.roughnessMap || null,
         roughness: 0.22,
         metalness: 0.22,
-        envMapIntensity: 1.2,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08,
+        iridescence: 0.85,
+        iridescenceIOR: 1.45,
+        iridescenceThicknessRange: [180, 520],
+        sheen: 0.45,
+        sheenColor: new THREE.Color('#a5f3fc'),
+        envMapIntensity: 1.6,
         emissive: new THREE.Color(info.color),
-        emissiveIntensity: 0.08,
+        emissiveIntensity: 0.12,
       });
 
       const materials = [
@@ -116,6 +125,11 @@ export class ElementCardManager {
       const halo = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.032, 6, 28), haloMat);
       halo.rotation.x = Math.PI * 0.42;
       cardHolder.add(halo);
+
+      const innerHalo = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.022, 6, 24), haloMat);
+      innerHalo.rotation.x = -Math.PI * 0.38;
+      innerHalo.rotation.y = Math.PI * 0.35;
+      cardHolder.add(innerHalo);
 
       const beaconMat = new THREE.MeshBasicMaterial({
         color: info.color,
@@ -152,6 +166,7 @@ export class ElementCardManager {
         cardMesh,
         faceMat,
         halo,
+        innerHalo,
         haloMat,
         beacon,
         beaconMat,
@@ -353,8 +368,9 @@ export class ElementCardManager {
       const curScale = entry.cardHolder.scale.x;
       entry.cardHolder.scale.setScalar(curScale + (targetScale - curScale) * Math.min(1, dt * 10));
 
-      entry.faceMat.emissiveIntensity = isLocked ? 0.22 : isHinted ? 0.2 : 0.08;
+      entry.faceMat.emissiveIntensity = isLocked ? 0.36 : isHinted ? 0.30 : 0.12;
       entry.halo.rotation.z = elapsed * (isLocked ? 2.6 : 1.0);
+      entry.innerHalo.rotation.z = -elapsed * (isLocked ? 3.2 : 1.4);
       entry.haloMat.opacity = isLocked ? 0.9 : isHinted ? 0.8 : 0.42;
       entry.haloMat.color.set(isLocked ? '#34f5c5' : isHinted ? '#fde047' : entry.info.accent);
 

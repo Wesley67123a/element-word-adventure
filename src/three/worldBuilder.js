@@ -1,5 +1,13 @@
 import * as THREE from 'three';
-import { createWindGrassMaterial, createSoftGlowSpriteTexture, applyAntiTilingShader } from './shaders.js';
+import {
+  createWindGrassMaterial,
+  createSoftGlowSpriteTexture,
+  applyAntiTilingShader,
+  createPlanetAtmosphereMaterial,
+  createStarlightWaterMaterial,
+  createEnergyConduitMaterial,
+  createSunbeamMaterial,
+} from './shaders.js';
 import { createGasGiantTexture, createPlanetRingTexture, createCraterMoonTexture } from './textures.js';
 
 export const WORLD_RADIUS = 64;
@@ -73,6 +81,12 @@ export const WORLD_COLLIDERS = [
   // Clue Pedestal & Wooden Signpost (GATE_POS.z + 5.4 = -30.6)
   { x: 5.8, z: -30.6, r: 1.85 },
   { x: 2.9, z: -30.2, r: 1.0 },
+
+  // 4 Starlight Mirror Reflection Pools
+  { x: 12.6, z: 9.2, r: 2.8 },
+  { x: -12.6, z: 9.2, r: 2.8 },
+  { x: 14.5, z: -14.0, r: 2.6 },
+  { x: -14.5, z: -14.0, r: 2.6 },
 
   // 6 Giant Lab Flask Monuments
   { x: -4.4, z: 10.0, r: 1.55 },
@@ -300,7 +314,11 @@ export function buildFairytaleWorld(scene, textures) {
       fog: false,
     })
   );
-  gasPlanetGroup.add(gasPlanetMesh);
+  const gasPlanetAtmos = new THREE.Mesh(
+    new THREE.SphereGeometry(18.6, 36, 28),
+    createPlanetAtmosphereMaterial('#38bdf8', 3.0, 1.45)
+  );
+  gasPlanetGroup.add(gasPlanetMesh, gasPlanetAtmos);
 
   const ringMesh = new THREE.Mesh(
     new THREE.RingGeometry(22, 39, 72),
@@ -330,7 +348,11 @@ export function buildFairytaleWorld(scene, textures) {
       fog: false,
     })
   );
-  moonGroup.add(moonMesh);
+  const moonAtmos = new THREE.Mesh(
+    new THREE.SphereGeometry(10.5, 28, 22),
+    createPlanetAtmosphereMaterial('#d8b4fe', 3.2, 1.15)
+  );
+  moonGroup.add(moonMesh, moonAtmos);
 
   const moonOrbitRing = new THREE.Mesh(
     new THREE.TorusGeometry(13.5, 0.18, 8, 48),
@@ -399,11 +421,45 @@ export function buildFairytaleWorld(scene, textures) {
   }
   worldGroup.add(celestialRingGroup);
 
+  // 120-Rock Orbiting Cosmic Asteroid Ring high in the sky (fog: false)
+  const asteroidGroup = new THREE.Group();
+  asteroidGroup.position.set(0, 86, -32);
+  asteroidGroup.rotation.set(0.16, 0, -0.1);
+  const asteroidGeo = new THREE.DodecahedronGeometry(0.95, 0);
+  const asteroidMat = new THREE.MeshStandardMaterial({
+    color: '#94a3b8',
+    roughness: 0.76,
+    metalness: 0.22,
+    emissive: '#1e293b',
+    emissiveIntensity: 0.2,
+    fog: false,
+  });
+  const asteroidCount = 120;
+  const asteroidInst = new THREE.InstancedMesh(asteroidGeo, asteroidMat, asteroidCount);
+  const astDummy = new THREE.Object3D();
+  for (let i = 0; i < asteroidCount; i++) {
+    const a = (i / asteroidCount) * Math.PI * 2 + (rand() - 0.5) * 0.08;
+    const r = 148 + rand() * 50;
+    const yOff = (rand() - 0.5) * 28;
+    astDummy.position.set(Math.cos(a) * r, yOff, Math.sin(a) * r);
+    astDummy.rotation.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI);
+    const sx = 0.65 + rand() * 1.45;
+    const sy = 0.55 + rand() * 1.1;
+    const sz = 0.65 + rand() * 1.45;
+    astDummy.scale.set(sx, sy, sz);
+    astDummy.updateMatrix();
+    asteroidInst.setMatrixAt(i, astDummy.matrix);
+  }
+  asteroidInst.instanceMatrix.needsUpdate = true;
+  asteroidGroup.add(asteroidInst);
+  worldGroup.add(asteroidGroup);
+
   animatedProps.push((t) => {
     gasPlanetMesh.rotation.y = t * 0.025;
     moonMesh.rotation.y = t * 0.03;
     stationGroup.rotation.z = t * 0.14;
     stationWheel2.rotation.y = t * 0.25;
+    asteroidGroup.rotation.y = t * 0.018;
   });
 
   // =====================================================================
@@ -530,21 +586,27 @@ export function buildFairytaleWorld(scene, textures) {
     roughness: 0.56,
     metalness: 0.25,
   });
-  const brassMat = new THREE.MeshStandardMaterial({
+  const brassMat = new THREE.MeshPhysicalMaterial({
     map: textures.brass.map,
     normalMap: textures.brass.normalMap,
     normalScale: new THREE.Vector2(0.65, 0.65),
     roughnessMap: textures.brass.roughnessMap,
-    roughness: 0.24,
-    metalness: 0.88,
+    roughness: 0.2,
+    metalness: 0.92,
+    clearcoat: 0.78,
+    clearcoatRoughness: 0.14,
+    envMapIntensity: 1.45,
   });
-  const copperMat = new THREE.MeshStandardMaterial({
+  const copperMat = new THREE.MeshPhysicalMaterial({
     map: textures.brass.map,
     normalMap: textures.brass.normalMap,
     roughnessMap: textures.brass.roughnessMap,
     color: '#d97757',
-    roughness: 0.28,
-    metalness: 0.84,
+    roughness: 0.22,
+    metalness: 0.9,
+    clearcoat: 0.75,
+    clearcoatRoughness: 0.16,
+    envMapIntensity: 1.4,
   });
   const oakTimberMat = new THREE.MeshStandardMaterial({
     map: textures.oakDoor.map,
@@ -557,30 +619,36 @@ export function buildFairytaleWorld(scene, textures) {
   const glowWindowCyanMat = new THREE.MeshStandardMaterial({
     color: '#a5f3fc',
     emissive: '#06b6d4',
-    emissiveIntensity: 1.35,
+    emissiveIntensity: 1.85,
     roughness: 0.15,
     metalness: 0.1,
   });
   const glowWindowAmberMat = new THREE.MeshStandardMaterial({
     color: '#fef08a',
     emissive: '#f59e0b',
-    emissiveIntensity: 1.4,
+    emissiveIntensity: 1.9,
     roughness: 0.18,
     metalness: 0.1,
   });
   const glowWindowVioletMat = new THREE.MeshStandardMaterial({
     color: '#e9d5ff',
     emissive: '#9333ea',
-    emissiveIntensity: 1.25,
+    emissiveIntensity: 1.7,
     roughness: 0.18,
     metalness: 0.1,
   });
-  const glassDomeMat = new THREE.MeshStandardMaterial({
+  const glassDomeMat = new THREE.MeshPhysicalMaterial({
     color: '#bae6fd',
-    roughness: 0.08,
-    metalness: 0.18,
+    roughness: 0.06,
+    metalness: 0.1,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    iridescence: 0.6,
+    iridescenceIOR: 1.4,
+    reflectivity: 1.0,
+    envMapIntensity: 2.2,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.32,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -734,6 +802,118 @@ export function buildFairytaleWorld(scene, textures) {
   animatedProps.push((t) => {
     dialGroup.rotation.y = t * 0.18;
   });
+
+  // Animated Starlight Mirror Water & Energy Conduit Shaders
+  const { material: waterMat, uniforms: waterUniforms } = createStarlightWaterMaterial();
+  const { material: conduitMat, uniforms: conduitUniforms } = createEnergyConduitMaterial('#38bdf8', '#fde047');
+
+  // 4 Flush Starlight Water Arc Canals inlaid in Central Astrolabe Plaza (walkable)
+  for (let q = 0; q < 4; q++) {
+    const startAng = q * (Math.PI / 2) + Math.PI * 0.13;
+    const arcWater = new THREE.Mesh(
+      new THREE.RingGeometry(5.25, 6.3, 24, 1, startAng, Math.PI * 0.24),
+      waterMat
+    );
+    arcWater.rotation.x = -Math.PI / 2;
+    arcWater.position.set(0, 0.135, -6.0);
+    worldGroup.add(arcWater);
+
+    const arcRim = new THREE.Mesh(
+      new THREE.RingGeometry(6.25, 6.45, 24, 1, startAng, Math.PI * 0.24),
+      brassMat
+    );
+    arcRim.rotation.x = -Math.PI / 2;
+    arcRim.position.set(0, 0.138, -6.0);
+    worldGroup.add(arcRim);
+  }
+
+  // 4 Starlight Mirror Reflection Pools flanking the campus quadrants
+  const poolSpecs = [
+    { x: 12.6, z: 9.2, r: 2.8, lotusMat: glowWindowCyanMat, glow: '#22d3ee' },
+    { x: -12.6, z: 9.2, r: 2.8, lotusMat: glowWindowVioletMat, glow: '#c084fc' },
+    { x: 14.5, z: -14.0, r: 2.6, lotusMat: glowWindowAmberMat, glow: '#fbbf24' },
+    { x: -14.5, z: -14.0, r: 2.6, lotusMat: glowWindowCyanMat, glow: '#34f5c5' },
+  ];
+  poolSpecs.forEach((ps, idx) => {
+    const pg = new THREE.Group();
+    pg.position.set(ps.x, 0, ps.z);
+    addContactShadow(ps.x, ps.z, ps.r * 2.5);
+
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(ps.r, ps.r + 0.25, 0.36, 32, 1, true), limestoneMat);
+    wall.position.y = 0.18;
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    pg.add(wall);
+
+    const coping = new THREE.Mesh(new THREE.TorusGeometry(ps.r - 0.04, 0.14, 10, 36), brassMat);
+    coping.rotation.x = Math.PI / 2;
+    coping.position.y = 0.36;
+    coping.castShadow = true;
+    pg.add(coping);
+
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(ps.r - 0.1, 32),
+      new THREE.MeshStandardMaterial({ color: '#081229', roughness: 0.9 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = 0.06;
+    pg.add(floor);
+
+    const waterDisc = new THREE.Mesh(new THREE.CircleGeometry(ps.r - 0.12, 32), waterMat);
+    waterDisc.rotation.x = -Math.PI / 2;
+    waterDisc.position.y = 0.22;
+    pg.add(waterDisc);
+
+    const lotus = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), ps.lotusMat);
+    lotus.scale.set(0.85, 1.35, 0.85);
+    lotus.position.y = 0.92;
+    pg.add(lotus);
+
+    const lotusRing = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.035, 6, 24), brassMat);
+    lotusRing.rotation.x = Math.PI / 2;
+    lotusRing.position.y = 0.88;
+    pg.add(lotusRing);
+
+    addLightPool(ps.x, ps.z, ps.glow, ps.r * 3.0, 0.3);
+    worldGroup.add(pg);
+
+    animatedProps.push((t) => {
+      lotus.rotation.y = t * 0.95 + idx;
+      lotus.position.y = 0.92 + Math.sin(t * 2.1 + idx * 1.3) * 0.12;
+      lotusRing.position.y = lotus.position.y - 0.04;
+      lotusRing.rotation.z = t * 0.6;
+    });
+  });
+
+  // Flowing Starlight Energy Conduits along N-S Boulevard & E-W Promenade
+  for (const sx of [-2.45, 2.45]) {
+    const southStrip = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 34.4), conduitMat);
+    southStrip.rotation.x = -Math.PI / 2;
+    southStrip.position.set(sx, 0.052, 20.8);
+    worldGroup.add(southStrip);
+
+    const northStrip = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 15.4), conduitMat);
+    northStrip.rotation.x = -Math.PI / 2;
+    northStrip.position.set(sx, 0.052, -23.3);
+    worldGroup.add(northStrip);
+  }
+  for (const sz of [-8.15, -3.85]) {
+    const westPivot = new THREE.Group();
+    westPivot.position.set(-20.3, 0.052, sz);
+    westPivot.rotation.y = -Math.PI / 2;
+    const westStrip = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 21.4), conduitMat);
+    westStrip.rotation.x = -Math.PI / 2;
+    westPivot.add(westStrip);
+    worldGroup.add(westPivot);
+
+    const eastPivot = new THREE.Group();
+    eastPivot.position.set(20.3, 0.052, sz);
+    eastPivot.rotation.y = Math.PI / 2;
+    const eastStrip = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 21.4), conduitMat);
+    eastStrip.rotation.x = -Math.PI / 2;
+    eastPivot.add(eastStrip);
+    worldGroup.add(eastPivot);
+  }
 
   // 3 Local Architectural Plaza PointLights for vivid starlight-night illumination
   const centralPlazaLight = new THREE.PointLight('#38bdf8', 3.4, 26, 1.5);
@@ -1447,12 +1627,18 @@ export function buildFairytaleWorld(scene, textures) {
   const baseHexGeo = createBeveledHexGeometry(1.45, 0.42, 0.07);
   const topHexGeo = createBeveledHexGeometry(1.18, 0.3, 0.06);
 
-  const glassMat = new THREE.MeshStandardMaterial({
+  const glassMat = new THREE.MeshPhysicalMaterial({
     color: '#e6f7ff',
-    roughness: 0.08,
-    metalness: 0.15,
+    roughness: 0.05,
+    metalness: 0.08,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    iridescence: 0.65,
+    iridescenceIOR: 1.4,
+    reflectivity: 1.0,
+    envMapIntensity: 2.2,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.32,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -1745,16 +1931,20 @@ export function buildFairytaleWorld(scene, textures) {
   ];
   const crystalMats = crystalThemes.map(
     (theme) =>
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         map: textures.crystal.map,
         normalMap: textures.crystal.normalMap,
         normalScale: new THREE.Vector2(0.85, 0.85),
         roughnessMap: textures.crystal.roughnessMap,
         color: theme.color,
         emissive: theme.emissive,
-        emissiveIntensity: 0.34,
-        roughness: 0.18,
-        metalness: 0.18,
+        emissiveIntensity: 0.85,
+        roughness: 0.14,
+        metalness: 0.14,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08,
+        iridescence: 0.65,
+        envMapIntensity: 1.8,
       })
   );
   const hexPrismGeo = createBeveledHexGeometry(0.38, 1.45, 0.06);
@@ -2005,7 +2195,7 @@ export function buildFairytaleWorld(scene, textures) {
   worldGroup.add(flowerCenterMesh);
 
   // =====================================================================
-  // 10. 240 顆飄浮星塵微粒
+  // 10. 240 顆星塵微粒 ＋ 140 隻暖金螢火蟲 ＋ 工坊煙囪星塵煙霧 ＋ 3 道體積星光光束
   // =====================================================================
   const moteCount = 240;
   const motePositions = new Float32Array(moteCount * 3);
@@ -2032,6 +2222,79 @@ export function buildFairytaleWorld(scene, textures) {
   const chemMotes = new THREE.Points(moteGeo, moteMat);
   worldGroup.add(chemMotes);
 
+  // 140 Warm Golden-Amber Fireflies drifting gently across gardens and pools
+  const fireflyCount = 140;
+  const fireflyPos = new Float32Array(fireflyCount * 3);
+  const fireflyBase = new Float32Array(fireflyCount * 3);
+  const fireflyPhase = new Float32Array(fireflyCount);
+  for (let i = 0; i < fireflyCount; i++) {
+    const r = 7 + Math.sqrt(rand()) * 47;
+    const a = rand() * Math.PI * 2;
+    const fx = Math.cos(a) * r;
+    const fy = 0.6 + rand() * 4.6;
+    const fz = Math.sin(a) * r;
+    fireflyBase[i * 3] = fx;
+    fireflyBase[i * 3 + 1] = fy;
+    fireflyBase[i * 3 + 2] = fz;
+    fireflyPos[i * 3] = fx;
+    fireflyPos[i * 3 + 1] = fy;
+    fireflyPos[i * 3 + 2] = fz;
+    fireflyPhase[i] = rand() * Math.PI * 2;
+  }
+  const fireflyGeo = new THREE.BufferGeometry();
+  fireflyGeo.setAttribute('position', new THREE.BufferAttribute(fireflyPos, 3));
+  const fireflyMat = new THREE.PointsMaterial({
+    map: glowTex,
+    color: '#fde68a',
+    size: 0.28,
+    transparent: true,
+    opacity: 0.86,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  worldGroup.add(new THREE.Points(fireflyGeo, fireflyMat));
+
+  // 24 Rising Stardust Wisps above SE Space Alchemy Workshop chimney
+  const wispCount = 24;
+  const wispPos = new Float32Array(wispCount * 3);
+  const wispPhase = new Float32Array(wispCount);
+  for (let i = 0; i < wispCount; i++) {
+    wispPhase[i] = (i / wispCount) * 6.5;
+    wispPos[i * 3] = 29.8 + (rand() - 0.5) * 0.6;
+    wispPos[i * 3 + 1] = 9.6 + wispPhase[i];
+    wispPos[i * 3 + 2] = 18.4 + (rand() - 0.5) * 0.6;
+  }
+  const wispGeo = new THREE.BufferGeometry();
+  wispGeo.setAttribute('position', new THREE.BufferAttribute(wispPos, 3));
+  const wispMat = new THREE.PointsMaterial({
+    map: glowTex,
+    color: '#e0f2fe',
+    size: 0.52,
+    transparent: true,
+    opacity: 0.52,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  worldGroup.add(new THREE.Points(wispGeo, wispMat));
+
+  // 3 Extra Volumetric Starlight Shafts (Central Plaza, Conservatory Dome, Periodic Gazebo)
+  const { material: worldBeamMat, uniforms: worldBeamUniforms } = createSunbeamMaterial();
+  worldBeamUniforms.uIntensity.value = 0.15;
+  const landmarkBeams = [
+    { x: 0, y: 12, z: -6, rTop: 1.4, rBot: 4.8, h: 24, rx: 0.2, rz: 0.32 },
+    { x: -38, y: 14, z: -6, rTop: 1.6, rBot: 5.2, h: 28, rx: 0.18, rz: 0.34 },
+    { x: -31, y: 13, z: 21, rTop: 1.2, rBot: 4.2, h: 25, rx: 0.22, rz: 0.3 },
+  ];
+  for (const lb of landmarkBeams) {
+    const shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(lb.rTop, lb.rBot, lb.h, 18, 1, true),
+      worldBeamMat
+    );
+    shaft.position.set(lb.x, lb.y, lb.z);
+    shaft.rotation.set(lb.rx, 0, lb.rz);
+    worldGroup.add(shaft);
+  }
+
   return {
     worldGroup,
     glowTex,
@@ -2040,6 +2303,13 @@ export function buildFairytaleWorld(scene, textures) {
     },
     update(elapsed, dt) {
       grassUniforms.uTime.value = elapsed;
+      waterUniforms.uTime.value = elapsed;
+      conduitUniforms.uTime.value = elapsed;
+      worldBeamUniforms.uTime.value = elapsed;
+
+      centralPlazaLight.intensity = 3.4 + Math.sin(elapsed * 2.2) * 0.25;
+      eastPlazaLight.intensity = 3.2 + Math.sin(elapsed * 1.9 + 1.2) * 0.22;
+      westPlazaLight.intensity = 3.4 + Math.sin(elapsed * 2.4 + 2.4) * 0.25;
 
       for (const fn of animatedProps) {
         fn(elapsed);
@@ -2054,6 +2324,24 @@ export function buildFairytaleWorld(scene, textures) {
         }
       }
       moteGeo.attributes.position.needsUpdate = true;
+
+      const fArr = fireflyGeo.attributes.position.array;
+      for (let i = 0; i < fireflyCount; i++) {
+        const ph = fireflyPhase[i];
+        fArr[i * 3] = fireflyBase[i * 3] + Math.sin(elapsed * 0.8 + ph) * 0.75;
+        fArr[i * 3 + 1] = fireflyBase[i * 3 + 1] + Math.sin(elapsed * 1.4 + ph * 1.3) * 0.38;
+        fArr[i * 3 + 2] = fireflyBase[i * 3 + 2] + Math.cos(elapsed * 0.75 + ph) * 0.75;
+      }
+      fireflyGeo.attributes.position.needsUpdate = true;
+
+      const wArr = wispGeo.attributes.position.array;
+      for (let i = 0; i < wispCount; i++) {
+        const cycle = ((elapsed * 0.85 + wispPhase[i]) % 6.5) / 6.5;
+        wArr[i * 3] = 29.8 + Math.sin(elapsed * 1.6 + wispPhase[i]) * (0.25 + cycle * 0.65);
+        wArr[i * 3 + 1] = 9.6 + cycle * 6.5;
+        wArr[i * 3 + 2] = 18.4 + Math.cos(elapsed * 1.3 + wispPhase[i]) * (0.25 + cycle * 0.55);
+      }
+      wispGeo.attributes.position.needsUpdate = true;
     },
   };
 }

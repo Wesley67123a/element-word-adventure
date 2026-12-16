@@ -9,6 +9,7 @@ import { createSpaceSkyDome } from './three/shaders.js';
 import { buildFairytaleWorld, GATE_POS, PLAYER_SPAWN_Z, resolveWorldCollision } from './three/worldBuilder.js';
 import { buildGateAndClueArea } from './three/gateAndClues.js';
 import { ElementCardManager } from './three/elementCards.js';
+import { createPostProcessingPipeline } from './three/postProcessing.js';
 import { SoundEngine } from './audio/soundEngine.js';
 import { Confetti2DOverlay } from './ui/confetti2d.js';
 import { MiniRadar } from './ui/radar.js';
@@ -99,7 +100,7 @@ renderer.setPixelRatio(getTargetDPR());
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.06;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -144,11 +145,12 @@ const world = buildFairytaleWorld(scene, textures);
 const gateArea = buildGateAndClueArea(scene, textures);
 const cardManager = new ElementCardManager(
   scene,
-  Math.min(4, renderer.capabilities.getMaxAnisotropy()),
+  Math.min(16, renderer.capabilities.getMaxAnisotropy()),
   world.glowTex,
   textures
 );
-qualityLabelEl.textContent = ultraQuality ? '高畫質' : '流暢';
+const postFX = createPostProcessingPipeline(renderer, scene, camera, { getTargetDPR });
+qualityLabelEl.textContent = ultraQuality ? '極致' : '流暢';
 world.setGrassDensity(ultraQuality);
 
 // =========================================================================
@@ -334,6 +336,7 @@ function attemptPullCard(uid) {
 
   if (started) {
     sound.playPull();
+    postFX.triggerBloomPulse(0.18);
   }
   return started;
 }
@@ -347,6 +350,7 @@ function handleSubmitAnswer() {
 
   if (res.correct) {
     sound.playGateUnlock();
+    postFX.triggerBloomPulse(0.42);
     cardManager.spawnCelebrationBurst(new THREE.Vector3(GATE_POS.x, 1.5, GATE_POS.z + 1.0));
     confetti2d.burst(95);
     showHintMessage(`「${res.wordInfo.word}」拼字成功！獲得第 ${res.keyEarned} 關魔法鑰匙，快走進傳送門吧！`, null);
@@ -504,8 +508,9 @@ btnMute.addEventListener('click', () => {
 btnQuality.addEventListener('click', () => {
   sound.playClick();
   ultraQuality = !ultraQuality;
-  qualityLabelEl.textContent = ultraQuality ? '高畫質' : '流暢';
+  qualityLabelEl.textContent = ultraQuality ? '極致' : '流暢';
   renderer.setPixelRatio(getTargetDPR());
+  postFX.resize(window.innerWidth, window.innerHeight, getTargetDPR());
   renderer.shadowMap.enabled = true;
   const shadowRes = ultraQuality ? 2048 : 1024;
   sunLight.shadow.mapSize.set(shadowRes, shadowRes);
@@ -792,6 +797,7 @@ window.addEventListener('resize', () => {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
+  postFX.resize(w, h, getTargetDPR());
   confetti2d.resize();
 });
 
@@ -912,12 +918,13 @@ function animate() {
   }
 
   // Player-following texel-snapped directional shadow frustum for crisp real-time shadows
-  const snapX = Math.round(camera.position.x);
-  const snapZ = Math.round(camera.position.z);
+  const shadowTexel = (shadowBound * 2) / sunLight.shadow.mapSize.x;
+  const snapX = Math.floor(camera.position.x / shadowTexel) * shadowTexel;
+  const snapZ = Math.floor(camera.position.z / shadowTexel) * shadowTexel;
   sunLight.target.position.set(snapX, 0, snapZ);
   sunLight.position.set(snapX + sunDir.x, sunDir.y, snapZ + sunDir.z);
 
-  renderer.render(scene, camera);
+  postFX.render(ultraQuality, dt, elapsed);
 }
 
 animate();
