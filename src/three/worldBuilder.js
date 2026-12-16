@@ -962,11 +962,9 @@ export function buildFairytaleWorld(scene, textures) {
   const railGeo = new THREE.BoxGeometry(0.12, 0.14, (2 * Math.PI * fenceRadius) / fenceCount + 0.14);
 
   const postInst = new THREE.InstancedMesh(postGeo, limestoneMat, fenceCount);
-  postInst.castShadow = true;
   postInst.receiveShadow = true;
   const capInst = new THREE.InstancedMesh(capGeo, brassMat, fenceCount);
   const railInst = new THREE.InstancedMesh(railGeo, limestoneMat, fenceCount * 2);
-  railInst.castShadow = true;
 
   for (let i = 0; i < fenceCount; i++) {
     const a1 = (i / fenceCount) * Math.PI * 2;

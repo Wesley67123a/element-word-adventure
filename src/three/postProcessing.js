@@ -54,8 +54,10 @@ const CinematicFinishShader = {
       // Soft outer lens vignette (reticle center stays untouched)
       col *= mix(1.0, 1.0 - uVignette, smoothstep(0.18, 0.68, distSq));
 
-      // Anti-banding dither for silky cosmic dark gradients
-      float dither = (fract(sin(dot(gl_FragCoord.xy + fract(uTime), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+      // Anti-banding dither for silky cosmic dark gradients (fast sin-free hash)
+      vec2 p = fract(gl_FragCoord.xy * vec2(0.1031, 0.1030) + fract(uTime));
+      p += dot(p, p.yx + 33.33);
+      float dither = (fract((p.x + p.y) * p.x) - 0.5) / 255.0;
       col = clamp(col + dither, 0.0, 1.0);
 
       gl_FragColor = vec4(col, base.a);
@@ -64,9 +66,9 @@ const CinematicFinishShader = {
 };
 
 /**
- * 建立 HDR MSAA 後製管線（4x MSAA HalfFloat -> 選擇性 HDR Bloom -> ACES Output -> 電影級色彩微調與消帶）
+ * 建立 HDR MSAA 後製管線（MSAA HalfFloat -> 半解析度 HDR Bloom -> ACES Output -> 電影級色彩微調與消帶）
  */
-export function createPostProcessingPipeline(renderer, scene, camera, { getTargetDPR }) {
+export function createPostProcessingPipeline(renderer, scene, camera, { getTargetDPR, isMobile = false }) {
   const w = Math.max(1, window.innerWidth);
   const h = Math.max(1, window.innerHeight);
   const dpr = getTargetDPR();
@@ -77,10 +79,11 @@ export function createPostProcessingPipeline(renderer, scene, camera, { getTarge
 
   try {
     let renderTarget;
+    const msaaSamples = renderer.capabilities.isWebGL2 ? (isMobile ? 0 : 2) : 0;
     try {
       renderTarget = new THREE.WebGLRenderTarget(Math.floor(w * dpr), Math.floor(h * dpr), {
         type: THREE.HalfFloatType,
-        samples: renderer.capabilities.isWebGL2 ? 4 : 0,
+        samples: msaaSamples,
       });
     } catch {
       renderTarget = new THREE.WebGLRenderTarget(Math.floor(w * dpr), Math.floor(h * dpr), {
@@ -93,7 +96,12 @@ export function createPostProcessingPipeline(renderer, scene, camera, { getTarge
     composer.setSize(w, h);
 
     const renderPass = new RenderPass(scene, camera);
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.44, 0.54, 0.94);
+    bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5))),
+      0.44,
+      0.54,
+      0.94
+    );
     const outputPass = new OutputPass();
     finishPass = new ShaderPass(CinematicFinishShader);
 
@@ -117,7 +125,7 @@ export function createPostProcessingPipeline(renderer, scene, camera, { getTarge
       composer.setPixelRatio(newDpr);
       composer.setSize(newW, newH);
       if (bloomPass) {
-        bloomPass.resolution.set(newW, newH);
+        bloomPass.resolution.set(Math.max(1, Math.floor(newW * 0.5)), Math.max(1, Math.floor(newH * 0.5)));
       }
     },
     render(ultraQuality, dt, elapsed) {

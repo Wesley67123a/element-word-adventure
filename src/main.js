@@ -83,12 +83,12 @@ const radar = new MiniRadar(document.getElementById('radar-canvas'));
 // 2. THREE.JS HIGH-FPS RENDERER, LIGHTING & PMREM
 // =========================================================================
 const isMobileDevice = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 1024;
-let ultraQuality = true;
+let ultraQuality = !isMobileDevice;
 
 const getTargetDPR = () => {
   const nativeDPR = window.devicePixelRatio || 1;
-  if (ultraQuality) return Math.min(nativeDPR, 2.0);
-  return Math.min(nativeDPR, 1.5);
+  if (ultraQuality) return Math.min(nativeDPR, 1.5);
+  return Math.min(nativeDPR, 1.15);
 };
 
 const renderer = new THREE.WebGLRenderer({
@@ -102,7 +102,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2('#091024', 0.0028);
@@ -116,7 +116,8 @@ const sunDir = new THREE.Vector3(36, 30, 26);
 const sunLight = new THREE.DirectionalLight('#fff3db', 2.9);
 sunLight.position.copy(sunDir);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
+const initialShadowRes = ultraQuality ? 1536 : 1024;
+sunLight.shadow.mapSize.set(initialShadowRes, initialShadowRes);
 sunLight.shadow.camera.near = 4;
 sunLight.shadow.camera.far = 145;
 const shadowBound = 46;
@@ -145,11 +146,11 @@ const world = buildFairytaleWorld(scene, textures);
 const gateArea = buildGateAndClueArea(scene, textures);
 const cardManager = new ElementCardManager(
   scene,
-  Math.min(16, renderer.capabilities.getMaxAnisotropy()),
+  Math.min(8, renderer.capabilities.getMaxAnisotropy()),
   world.glowTex,
   textures
 );
-const postFX = createPostProcessingPipeline(renderer, scene, camera, { getTargetDPR });
+const postFX = createPostProcessingPipeline(renderer, scene, camera, { getTargetDPR, isMobile: isMobileDevice });
 qualityLabelEl.textContent = ultraQuality ? '極致' : '流暢';
 world.setGrassDensity(ultraQuality);
 
@@ -512,7 +513,7 @@ btnQuality.addEventListener('click', () => {
   renderer.setPixelRatio(getTargetDPR());
   postFX.resize(window.innerWidth, window.innerHeight, getTargetDPR());
   renderer.shadowMap.enabled = true;
-  const shadowRes = ultraQuality ? 2048 : 1024;
+  const shadowRes = ultraQuality ? 1536 : 1024;
   sunLight.shadow.mapSize.set(shadowRes, shadowRes);
   if (sunLight.shadow.map) {
     sunLight.shadow.map.dispose();
@@ -862,6 +863,10 @@ function updatePlayerMovement(dt) {
   camera.rotation.x = playerPitch;
 }
 
+let lastAimedUid = undefined;
+let lastShadowSnapX = Infinity;
+let lastShadowSnapZ = Infinity;
+
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, clock.getDelta());
@@ -887,17 +892,21 @@ function animate() {
       cardManager.lockedUid = null;
     }
 
-    if (aimedEntry) {
-      reticleRingEl.classList.add('locked');
-      lockPromptEl.classList.remove('hidden');
-      lockPromptEl.innerHTML = `瞄準鎖定 <strong>${aimedEntry.symbol} ${aimedEntry.info.zhName}</strong>`;
-      pullShortcutPillEl.classList.remove('hidden');
-      pullShortcutSymbolEl.textContent = `${aimedEntry.symbol} ${aimedEntry.info.zhName}`;
-    } else {
-      reticleRingEl.classList.remove('locked');
-      lockPromptEl.classList.add('hidden');
-      pullShortcutPillEl.classList.add('hidden');
-      pullShortcutPillEl.classList.remove('pressing');
+    const nextAimedUid = aimedEntry ? aimedEntry.uid : null;
+    if (nextAimedUid !== lastAimedUid) {
+      lastAimedUid = nextAimedUid;
+      if (aimedEntry) {
+        reticleRingEl.classList.add('locked');
+        lockPromptEl.classList.remove('hidden');
+        lockPromptEl.innerHTML = `瞄準鎖定 <strong>${aimedEntry.symbol} ${aimedEntry.info.zhName}</strong>`;
+        pullShortcutPillEl.classList.remove('hidden');
+        pullShortcutSymbolEl.textContent = `${aimedEntry.symbol} ${aimedEntry.info.zhName}`;
+      } else {
+        reticleRingEl.classList.remove('locked');
+        lockPromptEl.classList.add('hidden');
+        pullShortcutPillEl.classList.add('hidden');
+        pullShortcutPillEl.classList.remove('pressing');
+      }
     }
 
     // Walk into open glowing magic portal to clear level
@@ -905,7 +914,7 @@ function animate() {
       triggerLevelClear();
     }
 
-    if (frameCounter % 3 === 0) {
+    if (frameCounter % 4 === 0) {
       radar.render({
         playerPos,
         playerYaw,
@@ -921,8 +930,12 @@ function animate() {
   const shadowTexel = (shadowBound * 2) / sunLight.shadow.mapSize.x;
   const snapX = Math.floor(camera.position.x / shadowTexel) * shadowTexel;
   const snapZ = Math.floor(camera.position.z / shadowTexel) * shadowTexel;
-  sunLight.target.position.set(snapX, 0, snapZ);
-  sunLight.position.set(snapX + sunDir.x, sunDir.y, snapZ + sunDir.z);
+  if (snapX !== lastShadowSnapX || snapZ !== lastShadowSnapZ) {
+    lastShadowSnapX = snapX;
+    lastShadowSnapZ = snapZ;
+    sunLight.target.position.set(snapX, 0, snapZ);
+    sunLight.position.set(snapX + sunDir.x, sunDir.y, snapZ + sunDir.z);
+  }
 
   postFX.render(ultraQuality, dt, elapsed);
 }
