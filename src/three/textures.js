@@ -449,16 +449,24 @@ export function createRiddleSignTexture(level) {
   ctx.font = '700 38px "Cubic11", "Fredoka", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`第 ${level.id} 關 · 現場謎語線索`, 512, 110);
+  ctx.fillText(`第 ${level.id} 關 · 展示台靈感牌`, 512, 104);
 
-  // Auto-wrap riddle lines cleanly within 820px maxWidth (prevents any overflow!)
+  // Pedestal example line
+  const signExample = level.signExample || level.clueTitle || '';
+  if (signExample) {
+    ctx.fillStyle = '#7c2d12';
+    ctx.font = '700 44px "Cubic11", "Fredoka", sans-serif';
+    ctx.fillText(signExample, 512, 174);
+  }
+
+  // Free-spelling body text wrapped cleanly within 820px maxWidth
+  const bodyText = '除了牌子提示，場上其他元素也能自由組成英文單字喔！';
   ctx.fillStyle = '#291c0e';
-  const fontSize = level.riddle.length > 24 ? 38 : 46;
-  ctx.font = `700 ${fontSize}px "Cubic11", "Fredoka", sans-serif`;
+  ctx.font = '700 38px "Cubic11", "Fredoka", sans-serif';
   const maxWidth = 820;
   const lines = [];
   let currentLine = '';
-  for (const ch of level.riddle) {
+  for (const ch of bodyText) {
     const testLine = currentLine + ch;
     if (ctx.measureText(testLine).width > maxWidth && currentLine.length > 0) {
       lines.push(currentLine);
@@ -469,24 +477,24 @@ export function createRiddleSignTexture(level) {
   }
   if (currentLine) lines.push(currentLine);
 
-  const lineHeight = fontSize + 16;
-  const startY = 238 - ((lines.length - 1) * lineHeight) / 2;
-  lines.slice(0, 3).forEach((line, idx) => {
+  const lineHeight = 52;
+  const startY = 266 - ((Math.min(lines.length, 2) - 1) * lineHeight) / 2;
+  lines.slice(0, 2).forEach((line, idx) => {
     ctx.fillText(line, 512, startY + idx * lineHeight);
   });
 
-  // Letter count mystery pill
+  // Free-spelling mystery pill
   ctx.fillStyle = '#fef3c7';
   ctx.beginPath();
-  ctx.roundRect(196, 368, 632, 68, 16);
+  ctx.roundRect(132, 366, 760, 68, 16);
   ctx.fill();
   ctx.lineWidth = 4;
   ctx.strokeStyle = '#b45309';
   ctx.stroke();
 
   ctx.fillStyle = '#78350f';
-  ctx.font = '700 32px "Cubic11", "Fredoka", sans-serif';
-  ctx.fillText('至少 2 張元素卡 · 拼出任意英文單字！', 512, 403);
+  ctx.font = '700 31px "Cubic11", "Fredoka", sans-serif';
+  ctx.fillText('至少 2 張元素卡 · 拼出任何單字都能開門！', 512, 401);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

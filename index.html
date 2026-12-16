@@ -48,7 +48,7 @@
         <!-- 左上：關卡切換與機會／鑰匙狀態 -->
         <div class="hud-top-left">
           <button type="button" class="level-badge level-switch-btn" id="level-badge" title="點擊自由切換關卡">
-            第 1 / 4 關 · 換關
+            第 1 / 3 關 · 換關
           </button>
           <div class="catalyst-badge" id="status-badge">
             <span>剩餘機會：<strong id="attempts-left">3 / 3</strong></span>
@@ -60,7 +60,7 @@
               <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2" />
               <path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
             </svg>
-            <span id="riddle-text">觀察魔法大門旁的線索道具吧！</span>
+            <span id="riddle-text">除了牌子提示，其他元素也能自由組成英文單字！</span>
           </div>
         </div>
 
@@ -128,12 +128,23 @@
             <div class="reticle-dot"></div>
           </div>
           <div class="lock-prompt hidden" id="lock-prompt">
-            輕點右半區吸取 <strong id="lock-symbol">Ba</strong>
+            瞄準鎖定 <strong id="lock-symbol">Ba</strong>
           </div>
         </div>
 
-        <!-- 左下角：觸控虛擬搖桿 -->
-        <div class="joystick-zone" id="joystick-zone" aria-label="移動搖桿">
+        <!-- 右半屏鎖定時的浮動吸取快捷提示（pointer-events: none，點這裡或右半屏任一處皆可吸取） -->
+        <div class="pull-shortcut-pill hidden" id="pull-shortcut-pill" aria-hidden="true">
+          <svg class="ui-icon pull-shortcut-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2l2.2 5.8L20 10l-5.8 2.2L12 18l-2.2-5.8L4 10l5.8-2.2L12 2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+          </svg>
+          <div class="pull-shortcut-text">
+            <strong>吸取 <span id="pull-shortcut-symbol">Ba</span></strong>
+            <span>輕點右半屏即可</span>
+          </div>
+        </div>
+
+        <!-- 左半屏拖曳移動指示圈（平時隱藏，按住左半屏移動時淡入） -->
+        <div class="joystick-zone" id="joystick-zone" aria-hidden="true">
           <div class="joystick-base" id="joystick-base">
             <div class="joystick-knob" id="joystick-knob"></div>
           </div>
@@ -141,7 +152,7 @@
 
         <!-- 右下角：精簡操作提示（桌面／觸控自適應） -->
         <div class="controls-legend" id="controls-legend">
-          左半螢幕滑動移動 · 右半螢幕轉視角 / 點卡片吸取 · WASD 移動 / 空白鍵吸取
+          左半屏拖曳移動 · 右半屏轉視角 / 準心鎖定後輕點吸取 · WASD 移動 / 空白鍵吸取
         </div>
 
         <!-- 底部中央：非遮擋式元素科普卡 & 傳送門快捷按鈕 -->
@@ -171,7 +182,7 @@
         <div class="modal-card start-card">
           <h1>元素密碼門大冒險</h1>
           <p class="modal-lead">
-            在分子雕塑與實驗燒瓶環繞的化學花園裡，隔空吸取至少 2 張元素卡，自由拼出任何英文單字並提交即可獲得鑰匙打開魔法門！
+            在分子雕塑與實驗燒瓶環繞的化學花園裡，隔空吸取至少 2 張元素卡！除了大門旁牌子的靈感提示，場上其他元素也能自由拼出任何英文單字並提交拿鑰匙！
           </p>
           <div class="howto-grid">
             <div class="howto-item">
@@ -181,7 +192,7 @@
               </svg>
               <div>
                 <strong>自由探索</strong>
-                <span>左下搖桿或 WASD 走動，拖曳右半螢幕轉動視角</span>
+                <span>按住左半螢幕拖曳（或 WASD）走動，拖曳右半螢幕轉動視角</span>
               </div>
             </div>
             <div class="howto-item">
@@ -190,7 +201,7 @@
               </svg>
               <div>
                 <strong>隔空吸取</strong>
-                <span>瞄準元素卡後輕點右半區、直接點卡片或按空白鍵</span>
+                <span>用中央準心瞄準元素卡，再輕點右半螢幕（或按空白鍵）隔空吸取</span>
               </div>
             </div>
             <div class="howto-item">
@@ -198,8 +209,8 @@
                 <path d="M9 3h6M10 3v5.5L5.2 17.6A2 2 0 0 0 7 20.5h10a2 2 0 0 0 1.8-2.9L14 8.5V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
               <div>
-                <strong>邊玩邊學</strong>
-                <span>每張元素卡都有小學生生活科普，按順序拼出密碼開門</span>
+                <strong>自由拼字科普</strong>
+                <span>每張元素卡都有小學生生活科普；除了牌子提示，其他元素也能自由組成字</span>
               </div>
             </div>
           </div>
@@ -250,7 +261,7 @@
         <div class="modal-card fail-card">
           <h2>挑戰失敗！</h2>
           <p class="modal-lead">
-            這關的 3 次提交機會已經用完了。別氣餒，觀察大門旁的線索道具與謎語木牌，再試一次或先換別關吧！
+            這關的 3 次提交機會已經用完了。別氣餒，可以參考大門旁牌子的靈感，也能用場上其他元素自由拼出任意英文單字，再試一次或先換別關吧！
           </p>
           <div class="clear-footer">
             <button type="button" class="secondary-btn" id="btn-fail-switch">切換其他關卡</button>

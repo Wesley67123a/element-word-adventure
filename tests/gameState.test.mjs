@@ -62,11 +62,13 @@ test('submitting invalid word 3 times triggers levelFailed', () => {
   assert.equal(gs.levelFailed, true);
 });
 
-test('3-stage progressive hint finds a valid spellable word on the field', () => {
+test('3-stage progressive hint finds a valid non-prop word and explains free spelling', () => {
   const gs = new GameState(() => 0.5);
   const h1 = gs.advanceHint();
   assert.equal(h1.stage, 1);
   assert.ok(h1.text.includes('靈感提示 1/3'));
+  assert.ok(h1.text.includes('除了牌子提示'));
+  assert.ok(h1.text.includes('其他元素'));
 
   const h2 = gs.advanceHint();
   assert.equal(h2.stage, 2);
@@ -74,17 +76,67 @@ test('3-stage progressive hint finds a valid spellable word on the field', () =>
 
   const h3 = gs.advanceHint();
   assert.equal(h3.stage, 3);
+  assert.ok(h3.text.includes('靈感提示 3/3'));
   assert.ok(h3.highlightSymbol !== null);
+});
+
+test('getDisplaySlots shows 2 "?" slots initially and expands dynamically on collection', () => {
+  const gs = new GameState(() => 0.5);
+  const findCard = (sym) => gs.cards.find((c) => c.symbol === sym && !c.collected);
+
+  const initialSlots = gs.getDisplaySlots();
+  assert.equal(initialSlots.length, 2);
+  assert.deepEqual(
+    initialSlots.map((s) => s.char),
+    ['?', '?']
+  );
+
+  // 1-letter card -> letter + 1 '?' (2 slots total)
+  gs.collectCard(findCard('C').uid);
+  assert.deepEqual(
+    gs.getDisplaySlots().map((s) => s.char),
+    ['C', '?']
+  );
+
+  // Collect second card -> only spelled letters
+  gs.collectCard(findCard('At').uid);
+  assert.deepEqual(
+    gs.getDisplaySlots().map((s) => s.char),
+    ['C', 'A', 'T']
+  );
+
+  // Reset and test 2-letter first card -> 2 letters + 1 '?' (3 slots total)
+  gs.resetLevel();
+  gs.collectCard(findCard('Ba').uid);
+  assert.deepEqual(
+    gs.getDisplaySlots().map((s) => s.char),
+    ['B', 'A', '?']
+  );
+});
+
+test('pickSuggestedWord selects a valid spellable word distinct from each level propWord', () => {
+  const gs = new GameState(() => 0.5);
+  for (let i = 0; i < LEVELS.length; i++) {
+    const level = gs.loadLevel(i);
+    const suggestion = gs.pickSuggestedWord();
+    assert.ok(suggestion, `Level ${level.id} should have a suggested word`);
+    assert.notEqual(
+      suggestion.word.toUpperCase(),
+      level.propWord.toUpperCase(),
+      `Level ${level.id} hint should differ from pedestal propWord`
+    );
+    assert.equal(validateEnglishWord(suggestion.word).valid, true);
+    assert.ok(suggestion.sequence.length >= 2);
+  }
 });
 
 test('completing all 3 levels with different free words earns all 3 keys', () => {
   const gs = new GameState(() => 0.5);
   const wordsByLevel = [
     ['C', 'At'], // CAT
-    ['C', 'O', 'W'], // wait: Level 2 has Co, H, O, Ba, N -> Ba+Co+N or N+O
+    ['Ba', 'Co', 'N'], // BACON
     ['Li', 'Fe'], // LIFE
   ];
-  wordsByLevel[1] = ['Ba', 'Co', 'N'];
 
   for (let i = 0; i < LEVELS.length; i++) {
     for (const sym of wordsByLevel[i]) {

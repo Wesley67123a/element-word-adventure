@@ -162,7 +162,6 @@ export class GameState {
       return [
         { char: '?', filled: false, correct: false, wrong: false },
         { char: '?', filled: false, correct: false, wrong: false },
-        { char: '?', filled: false, correct: false, wrong: false },
       ];
     }
 
@@ -280,9 +279,32 @@ export class GameState {
       counts.set(c.symbol, (counts.get(c.symbol) || 0) + 1);
     }
 
-    // Prefer 3-6 letter elementary words for fun kid hints
-    const candidates = ELEMENTARY_WORDS.filter((w) => w.word.length >= 3 && w.word.length <= 6);
+    const propWordLower = (this.currentLevel.propWord || this.currentLevel.propType || '').toLowerCase();
+    const preferredWord = (this.currentLevel.altHintWord || '').trim().toLowerCase();
+
+    if (preferredWord && preferredWord !== propWordLower) {
+      const core = ELEMENTARY_WORD_MAP.get(preferredWord);
+      if (core) {
+        const seq = findSpellableDecomposition(core.word, counts);
+        if (seq && seq.length >= 2) {
+          return { word: core.word.toUpperCase(), zh: core.zh, sequence: seq };
+        }
+      }
+    }
+
+    // Prefer 3-6 letter elementary words (distinct from the sign/pedestal example) for fun kid hints
+    const candidates = ELEMENTARY_WORDS.filter(
+      (w) => w.word.length >= 3 && w.word.length <= 6 && w.word.toLowerCase() !== propWordLower
+    );
     for (const entry of candidates) {
+      const seq = findSpellableDecomposition(entry.word, counts);
+      if (seq && seq.length >= 2) {
+        return { word: entry.word.toUpperCase(), zh: entry.zh, sequence: seq };
+      }
+    }
+
+    const fallbackCandidates = ELEMENTARY_WORDS.filter((w) => w.word.length >= 3 && w.word.length <= 6);
+    for (const entry of fallbackCandidates) {
       const seq = findSpellableDecomposition(entry.word, counts);
       if (seq && seq.length >= 2) {
         return { word: entry.word.toUpperCase(), zh: entry.zh, sequence: seq };
@@ -336,11 +358,13 @@ export class GameState {
     }
 
     this.hintStage = Math.min(3, this.hintStage + 1);
+    const propZh = this.currentLevel.propZh || '';
+    const signRef = propZh ? `的「${propZh}」` : '';
 
     if (this.hintStage === 1) {
       return {
         stage: 1,
-        text: `靈感提示 1/3：場上的元素可以拼出「${target.zh}」（${target.word.length} 個字母）喔！`,
+        text: `靈感提示 1/3：除了牌子提示${signRef}，其他元素也能拼出「${target.zh}」（${target.word.length} 個字母）喔！`,
         highlightSymbol: null,
       };
     }
@@ -348,7 +372,7 @@ export class GameState {
     if (this.hintStage === 2) {
       return {
         stage: 2,
-        text: `靈感提示 2/3：「${target.zh}」的英文是由字母「${target.word[0]}」開頭，共 ${target.word.length} 個字母（元素順序：${target.sequence.length} 張卡）！`,
+        text: `靈感提示 2/3：「${target.zh}」由字母「${target.word[0]}」開頭，共 ${target.word.length} 個字母（需 ${target.sequence.length} 張卡）！其他英文單字也都能開門喔！`,
         highlightSymbol: null,
       };
     }
@@ -357,7 +381,7 @@ export class GameState {
     const info = getElementInfo(nextSym);
     return {
       stage: 3,
-      text: `靈感提示 3/3：試試看收集「${nextSym}」（${info?.zhName ?? ''}）！看看雷達上的金色閃爍點！`,
+      text: `靈感提示 3/3：試試瞄準並吸取「${nextSym}」（${info?.zhName ?? ''}）！看看雷達上的金色閃爍點，也能用其他元素自由組字！`,
       highlightSymbol: nextSym,
     };
   }

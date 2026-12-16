@@ -30,6 +30,8 @@ const btnSubmit = document.getElementById('btn-submit');
 const hintBannerEl = document.getElementById('hint-banner');
 const reticleRingEl = document.getElementById('reticle-ring');
 const lockPromptEl = document.getElementById('lock-prompt');
+const pullShortcutPillEl = document.getElementById('pull-shortcut-pill');
+const pullShortcutSymbolEl = document.getElementById('pull-shortcut-symbol');
 const btnEnterPortal = document.getElementById('btn-enter-portal');
 
 const scienceToastEl = document.getElementById('science-toast');
@@ -166,7 +168,7 @@ let aimedEntry = null;
 const clearedLevels = new Set();
 
 const keys = new Set();
-const joyState = { active: false, pointerId: null, dx: 0, dy: 0 };
+const joyState = { active: false, pointerId: null, originX: 0, originY: 0, dx: 0, dy: 0 };
 const lookState = {
   active: false,
   pointerId: null,
@@ -178,7 +180,30 @@ const lookState = {
   movedDist: 0,
 };
 
-const raycaster = new THREE.Raycaster();
+function isAnyModalOpen() {
+  return (
+    !startOverlay.classList.contains('hidden') ||
+    !clearOverlay.classList.contains('hidden') ||
+    !victoryOverlay.classList.contains('hidden') ||
+    !levelModal.classList.contains('hidden') ||
+    !failOverlay.classList.contains('hidden')
+  );
+}
+
+function cancelActivePointers() {
+  joyState.active = false;
+  joyState.pointerId = null;
+  joyState.dx = 0;
+  joyState.dy = 0;
+  joystickKnob.style.transform = 'translate(0px, 0px)';
+  joystickZone.classList.remove('active');
+
+  lookState.active = false;
+  lookState.pointerId = null;
+  lookState.movedDist = 0;
+  pullShortcutPillEl.classList.remove('pressing');
+  keys.clear();
+}
 
 function resetPlayerPosition() {
   playerPos.set(0, PLAYER_EYE_HEIGHT, 14.5);
@@ -330,6 +355,7 @@ function handleSubmitAnswer() {
 
   sound.playCollectWarn();
   if (res.failed) {
+    cancelActivePointers();
     failOverlay.classList.remove('hidden');
   } else {
     showHintMessage(`這還不是有效的英文單字喔！還剩下 ${res.attemptsLeft} 次提交機會，可按「退回」或「重置」。`, null);
@@ -340,6 +366,7 @@ function triggerLevelClear() {
   const result = gameState.completeCurrentLevel();
   if (!result.ok) return;
 
+  cancelActivePointers();
   clearedLevels.add(result.level.id);
   sound.playLevelClear();
   sound.speakWord(result.solvedWordInfo.word);
@@ -400,6 +427,7 @@ function goToNextLevel() {
 }
 
 function showVictoryScreen() {
+  cancelActivePointers();
   clearOverlay.classList.add('hidden');
   const collectedSymbols = [...gameState.discoveredElements];
   const displayList =
@@ -489,6 +517,7 @@ btnEnterPortal.addEventListener('click', () => {
 });
 
 function openLevelModal() {
+  cancelActivePointers();
   sound.playClick();
   levelSelectGrid.innerHTML = LEVELS.map((lvl, idx) => {
     const isCurrent = idx === gameState.levelIndex;
@@ -580,21 +609,11 @@ collectedStripEl.addEventListener('click', (e) => {
   }
 });
 
-// Virtual Joystick (Bottom-Left OR anywhere on Left Half of Screen for Touch)
+// Left-Half Hidden Floating Drag Guide (Touch + Mouse) & Strict Reticle-Aimed Right-Half Pull
 const JOY_MAX_RADIUS = 42;
 function setJoystickAnchor(x, y) {
-  const half = joystickZone.offsetWidth / 2 || 54;
-  joystickZone.style.left = `${x - half}px`;
-  joystickZone.style.top = `${y - half}px`;
-  joystickZone.style.bottom = 'auto';
-  joystickZone.style.right = 'auto';
-}
-
-function resetJoystickAnchor() {
-  joystickZone.style.left = '';
-  joystickZone.style.top = '';
-  joystickZone.style.bottom = '';
-  joystickZone.style.right = '';
+  joystickZone.style.left = `${x}px`;
+  joystickZone.style.top = `${y}px`;
 }
 
 function updateJoystickFromOrigin(clientX, clientY, originX, originY) {
@@ -610,59 +629,37 @@ function updateJoystickFromOrigin(clientX, clientY, originX, originY) {
   joyState.dy = dy / JOY_MAX_RADIUS;
 }
 
-joystickZone.addEventListener('pointerdown', (e) => {
-  if (!gameStarted) return;
-  e.stopPropagation();
-  const rect = joystickZone.getBoundingClientRect();
-  joyState.active = true;
-  joyState.isFloating = false;
-  joyState.pointerId = e.pointerId;
-  joyState.originX = rect.left + rect.width / 2;
-  joyState.originY = rect.top + rect.height / 2;
-  joystickZone.setPointerCapture(e.pointerId);
-  updateJoystickFromOrigin(e.clientX, e.clientY, joyState.originX, joyState.originY);
-});
-
-joystickZone.addEventListener('pointermove', (e) => {
-  if (!joyState.active || e.pointerId !== joyState.pointerId) return;
-  e.stopPropagation();
-  updateJoystickFromOrigin(e.clientX, e.clientY, joyState.originX, joyState.originY);
-});
-
-const endJoystick = (e) => {
-  if (!joyState.active || e.pointerId !== joyState.pointerId) return;
-  joyState.active = false;
-  joyState.isFloating = false;
-  joyState.pointerId = null;
-  joyState.dx = 0;
-  joyState.dy = 0;
-  joystickKnob.style.transform = 'translate(0px, 0px)';
-  resetJoystickAnchor();
-};
-joystickZone.addEventListener('pointerup', endJoystick);
-joystickZone.addEventListener('pointercancel', endJoystick);
-
-// Left-Half Touch Movement + Right-Side Look Drag + Direct Card Tap
 canvas.addEventListener('pointerdown', (e) => {
-  if (!gameStarted || !clearOverlay.classList.contains('hidden') || !victoryOverlay.classList.contains('hidden')) {
+  if (!gameStarted || isAnyModalOpen()) {
+    return;
+  }
+  if (e.pointerType === 'mouse' && e.button !== 0) {
     return;
   }
   sound.ensureContext();
 
-  // Touch on left half of screen -> floating movement joystick
-  if (e.pointerType === 'touch' && e.clientX < window.innerWidth * 0.5 && !joyState.active) {
-    joyState.active = true;
-    joyState.isFloating = true;
-    joyState.pointerId = e.pointerId;
-    joyState.originX = e.clientX;
-    joyState.originY = e.clientY;
-    joyState.startTime = performance.now();
-    joyState.movedDist = 0;
-    setJoystickAnchor(e.clientX, e.clientY);
-    canvas.setPointerCapture(e.pointerId);
+  // Left half of screen -> hidden floating movement joystick (touch + mouse)
+  if (e.clientX < window.innerWidth * 0.5) {
+    if (!joyState.active) {
+      joyState.active = true;
+      joyState.pointerId = e.pointerId;
+      joyState.originX = e.clientX;
+      joyState.originY = e.clientY;
+      joyState.dx = 0;
+      joyState.dy = 0;
+      joystickKnob.style.transform = 'translate(0px, 0px)';
+      setJoystickAnchor(e.clientX, e.clientY);
+      joystickZone.classList.add('active');
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable
+      }
+    }
     return;
   }
 
+  // Right half of screen -> camera look drag & reticle-locked tap pull
   if (lookState.active) return;
 
   lookState.active = true;
@@ -673,12 +670,19 @@ canvas.addEventListener('pointerdown', (e) => {
   lookState.lastY = e.clientY;
   lookState.startTime = performance.now();
   lookState.movedDist = 0;
-  canvas.setPointerCapture(e.pointerId);
+  try {
+    canvas.setPointerCapture(e.pointerId);
+  } catch {
+    // Ignore if pointer capture is unavailable
+  }
+
+  if (aimedEntry && !gameState.gateUnlocked && !gameState.levelCleared && !gameState.levelFailed) {
+    pullShortcutPillEl.classList.add('pressing');
+  }
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (joyState.active && joyState.isFloating && e.pointerId === joyState.pointerId) {
-    joyState.movedDist = Math.max(joyState.movedDist, Math.hypot(e.clientX - joyState.originX, e.clientY - joyState.originY));
+  if (joyState.active && e.pointerId === joyState.pointerId) {
     updateJoystickFromOrigin(e.clientX, e.clientY, joyState.originX, joyState.originY);
     return;
   }
@@ -690,63 +694,53 @@ canvas.addEventListener('pointermove', (e) => {
   lookState.lastY = e.clientY;
   lookState.movedDist += Math.hypot(dx, dy);
 
+  if (lookState.movedDist >= 12) {
+    pullShortcutPillEl.classList.remove('pressing');
+  }
+
   const sensitivity = e.pointerType === 'touch' ? 0.0062 : 0.0036;
   playerYaw -= dx * sensitivity;
   playerPitch = Math.max(-0.55, Math.min(0.62, playerPitch - dy * sensitivity));
 });
 
-const endLookPointer = (e) => {
-  if (joyState.active && joyState.isFloating && e.pointerId === joyState.pointerId) {
-    const wasTap = joyState.movedDist < 12 && performance.now() - joyState.startTime < 300;
+const endCanvasPointer = (e) => {
+  if (joyState.active && e.pointerId === joyState.pointerId) {
     joyState.active = false;
-    joyState.isFloating = false;
     joyState.pointerId = null;
     joyState.dx = 0;
     joyState.dy = 0;
     joystickKnob.style.transform = 'translate(0px, 0px)';
-    resetJoystickAnchor();
-
-    if (wasTap && gameStarted && !gameState.levelCleared) {
-      const ndc = new THREE.Vector2(
-        (e.clientX / window.innerWidth) * 2 - 1,
-        -(e.clientY / window.innerHeight) * 2 + 1
-      );
-      raycaster.setFromCamera(ndc, camera);
-      const cardHits = raycaster.intersectObjects(cardManager.getActiveMeshes(), false);
-      if (cardHits.length > 0 && cardHits[0].object.userData.cardUid) {
-        attemptPullCard(cardHits[0].object.userData.cardUid);
-      }
-    }
+    joystickZone.classList.remove('active');
     return;
   }
 
   if (!lookState.active || e.pointerId !== lookState.pointerId) return;
+  pullShortcutPillEl.classList.remove('pressing');
+
   const elapsedTap = performance.now() - lookState.startTime;
-  const wasTap = lookState.movedDist < 12 && elapsedTap < 360;
+  const wasTap = e.type === 'pointerup' && lookState.movedDist < 12 && elapsedTap < 360;
   lookState.active = false;
   lookState.pointerId = null;
 
-  if (!wasTap || !gameStarted || gameState.levelCleared) return;
-
-  // 1. Direct click/tap raycast onto any visible 3D element card
-  const ndc = new THREE.Vector2(
-    (e.clientX / window.innerWidth) * 2 - 1,
-    -(e.clientY / window.innerHeight) * 2 + 1
-  );
-  raycaster.setFromCamera(ndc, camera);
-  const cardHits = raycaster.intersectObjects(cardManager.getActiveMeshes(), false);
-  if (cardHits.length > 0 && cardHits[0].object.userData.cardUid) {
-    attemptPullCard(cardHits[0].object.userData.cardUid);
+  if (
+    !wasTap ||
+    !gameStarted ||
+    isAnyModalOpen() ||
+    gameState.gateUnlocked ||
+    gameState.levelCleared ||
+    gameState.levelFailed
+  ) {
     return;
   }
 
-  // 2. Tap anywhere on right half of screen to pull reticle-locked card
+  // Strict reticle-aimed pull: only pull the center-reticle locked card when tapping the right half
   if (e.clientX >= window.innerWidth * 0.5 && aimedEntry) {
     attemptPullCard(aimedEntry.uid);
   }
 };
-canvas.addEventListener('pointerup', endLookPointer);
-canvas.addEventListener('pointercancel', endLookPointer);
+canvas.addEventListener('pointerup', endCanvasPointer);
+canvas.addEventListener('pointercancel', endCanvasPointer);
+window.addEventListener('blur', cancelActivePointers);
 
 // Desktop Keyboard Fallback
 window.addEventListener('keydown', (e) => {
@@ -886,10 +880,14 @@ function animate() {
     if (aimedEntry) {
       reticleRingEl.classList.add('locked');
       lockPromptEl.classList.remove('hidden');
-      lockPromptEl.innerHTML = `輕點右半區吸取 <strong>${aimedEntry.symbol} ${aimedEntry.info.zhName}</strong>`;
+      lockPromptEl.innerHTML = `瞄準鎖定 <strong>${aimedEntry.symbol} ${aimedEntry.info.zhName}</strong>`;
+      pullShortcutPillEl.classList.remove('hidden');
+      pullShortcutSymbolEl.textContent = `${aimedEntry.symbol} ${aimedEntry.info.zhName}`;
     } else {
       reticleRingEl.classList.remove('locked');
       lockPromptEl.classList.add('hidden');
+      pullShortcutPillEl.classList.add('hidden');
+      pullShortcutPillEl.classList.remove('pressing');
     }
 
     // Walk into open glowing magic portal to clear level
