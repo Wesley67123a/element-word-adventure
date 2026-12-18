@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { GameState } from './game/gameState.js';
 import { LEVELS } from './game/levels.js';
 import { ELEMENTS, getElementInfo } from './game/elements.js';
-import { loadPbrTextures, createSpaceEnvMap } from './three/textures.js';
-import { createSpaceSkyDome } from './three/shaders.js';
+import { loadPbrTextures } from './three/textures.js';
+import { createTwilightDuskSkyDome, createTwilightDuskEnvMap } from './three/ancientPbrTextures.js';
 import { buildFairytaleWorld, GATE_POS, PLAYER_SPAWN_Z, resolveWorldCollision } from './three/worldBuilder.js';
 import { buildGateAndClueArea } from './three/gateAndClues.js';
 import { ElementCardManager } from './three/elementCards.js';
@@ -105,41 +105,42 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2('#091024', 0.0028);
+scene.fog = new THREE.FogExp2('#24222c', 0.0065);
 
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 450);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.2, 450);
 
-const hemiLight = new THREE.HemisphereLight('#5c82ff', '#131d36', 0.52);
+const hemiLight = new THREE.HemisphereLight('#6e80a8', '#221e1c', 0.56);
 scene.add(hemiLight);
 
-const sunDir = new THREE.Vector3(36, 30, 26);
-const sunLight = new THREE.DirectionalLight('#fff3db', 2.9);
+// Dramatic low-angle raking twilight side light carving stone & timber normal relief
+const sunDir = new THREE.Vector3(-56, 15.5, -26);
+const sunLight = new THREE.DirectionalLight('#ffa458', 3.15);
 sunLight.position.copy(sunDir);
 sunLight.castShadow = true;
-const initialShadowRes = ultraQuality ? 1536 : 1024;
+const initialShadowRes = ultraQuality ? 2048 : 1024;
 sunLight.shadow.mapSize.set(initialShadowRes, initialShadowRes);
-sunLight.shadow.camera.near = 4;
-sunLight.shadow.camera.far = 145;
-const shadowBound = 46;
+sunLight.shadow.camera.near = 6;
+sunLight.shadow.camera.far = 165;
+const shadowBound = 56;
 sunLight.shadow.camera.left = -shadowBound;
 sunLight.shadow.camera.right = shadowBound;
 sunLight.shadow.camera.top = shadowBound;
 sunLight.shadow.camera.bottom = -shadowBound;
-sunLight.shadow.bias = -0.0005;
+sunLight.shadow.bias = -0.0006;
 sunLight.shadow.normalBias = 0.032;
 scene.add(sunLight);
 scene.add(sunLight.target);
 
-const fillLight = new THREE.DirectionalLight('#67e8f9', 0.65);
-fillLight.position.set(-34, 20, -30);
+const fillLight = new THREE.DirectionalLight('#d48554', 0.42);
+fillLight.position.set(16, 10, -95);
 scene.add(fillLight);
 
-scene.environment = createSpaceEnvMap(renderer);
-scene.environmentIntensity = 0.56;
+scene.environment = createTwilightDuskEnvMap(renderer, sunDir);
+scene.environmentIntensity = 0.78;
 
 const textures = loadPbrTextures(renderer);
 
-const skyDome = createSpaceSkyDome(sunDir, textures.skyClouds);
+const skyDome = createTwilightDuskSkyDome(sunDir);
 scene.add(skyDome.mesh);
 
 const world = buildFairytaleWorld(scene, textures);
@@ -880,8 +881,8 @@ function animate() {
   confetti2d.update(dt);
 
   if (!gameStarted) {
-    camera.position.set(Math.sin(elapsed * 0.2) * 6.5, 4.6, 23.5);
-    camera.lookAt(0, 4.2, GATE_POS.z + 2.0);
+    camera.position.set(Math.sin(elapsed * 0.16) * 4.5, 2.55, 26.5);
+    camera.lookAt(0, 1.35, GATE_POS.z + 2.0);
   } else {
     updatePlayerMovement(dt);
 
