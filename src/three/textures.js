@@ -748,49 +748,33 @@ export function createRiddleSignTexture(level) {
   if (signExample) {
     ctx.save();
     ctx.shadowColor = '#34f5c5';
-    ctx.shadowBlur = 20;
+    ctx.shadowBlur = 18;
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 50px "Noto Sans TC", "Space Grotesk", sans-serif';
+    ctx.font = '900 48px "Noto Sans TC", "Space Grotesk", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(signExample, 512, 178);
+    ctx.fillText(signExample, 512, 174, 890);
     ctx.restore();
   }
 
-  // Crisp luminous instruction lines
-  const bodyText = '收集懸浮元素卡拼出英文單字，即可啟動前方太空傳送門！';
+  // Crisp luminous instruction lines (clean balanced 2-line layout, zero orphan wrap)
+  const bodyLines = ['收集懸浮元素卡，拼出任意有效英文單字', '即可啟動前方太空傳送門！'];
   ctx.save();
   ctx.shadowColor = 'rgba(56, 189, 248, 0.85)';
-  ctx.shadowBlur = 12;
+  ctx.shadowBlur = 10;
   ctx.fillStyle = '#e0f2fe';
-  ctx.font = '700 35px "Noto Sans TC", sans-serif';
+  ctx.font = '700 32px "Noto Sans TC", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const maxWidth = 860;
-  const lines = [];
-  let currentLine = '';
-  for (const ch of bodyText) {
-    const testLine = currentLine + ch;
-    if (ctx.measureText(testLine).width > maxWidth && currentLine.length > 0) {
-      lines.push(currentLine);
-      currentLine = ch;
-    } else {
-      currentLine = testLine;
-    }
-  }
-  if (currentLine) lines.push(currentLine);
-
-  const lineHeight = 50;
-  const startY = 276 - ((Math.min(lines.length, 2) - 1) * lineHeight) / 2;
-  lines.slice(0, 2).forEach((line, idx) => {
-    ctx.fillText(line, 512, startY + idx * lineHeight);
+  bodyLines.forEach((line, idx) => {
+    ctx.fillText(line, 512, 254 + idx * 48, 890);
   });
   ctx.restore();
 
-  // Bottom glowing energy pill
+  // Bottom glowing energy pill (centered cleanly inside frame)
   ctx.fillStyle = 'rgba(52, 245, 197, 0.16)';
   ctx.beginPath();
-  ctx.roundRect(126, 376, 772, 74, 18);
+  ctx.roundRect(76, 376, 872, 74, 18);
   ctx.fill();
   ctx.lineWidth = 3;
   ctx.strokeStyle = '#34f5c5';
@@ -798,10 +782,12 @@ export function createRiddleSignTexture(level) {
 
   ctx.save();
   ctx.shadowColor = '#34f5c5';
-  ctx.shadowBlur = 14;
+  ctx.shadowBlur = 12;
   ctx.fillStyle = '#a7f3d0';
-  ctx.font = '800 32px "Noto Sans TC", "Space Grotesk", sans-serif';
-  ctx.fillText('✦ 至少 2 張元素卡 · 自由拼出任何英文單字均可解鎖 ✦', 512, 414);
+  ctx.font = '800 28px "Noto Sans TC", "Space Grotesk", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('✦ 至少 2 張元素卡 · 自由拼出任何英文單字均可解鎖 ✦', 512, 414, 832);
   ctx.restore();
 
   const tex = new THREE.CanvasTexture(canvas);

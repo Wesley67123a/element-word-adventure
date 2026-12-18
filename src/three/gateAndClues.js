@@ -461,7 +461,7 @@ export function buildGateAndClueArea(scene) {
   const signHoloDepthMat = new THREE.MeshBasicMaterial({
     color: '#38bdf8',
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.14,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     depthWrite: false,
@@ -473,17 +473,17 @@ export function buildGateAndClueArea(scene) {
     const mainPlane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), signFaceMat);
     grp.add(mainPlane);
 
-    const depthPlane = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.98, h * 0.98), signHoloDepthMat);
-    depthPlane.position.z = 0.16;
+    const depthPlane = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.01, h * 1.01), signHoloDepthMat);
+    depthPlane.position.z = -0.06;
     grp.add(depthPlane);
 
-    // Sweeping horizontal holographic scanline bar
+    // Subtle sweeping horizontal holographic scanline bar
     const scanBar = new THREE.Mesh(
-      new THREE.PlaneGeometry(w * 0.94, h * 0.08),
+      new THREE.PlaneGeometry(w * 0.94, h * 0.05),
       new THREE.MeshBasicMaterial({
         color: '#bae6fd',
         transparent: true,
-        opacity: 0.35,
+        opacity: 0.18,
         blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
