@@ -315,27 +315,35 @@ export function createPortalVortexMaterial() {
 
       void main() {
         vec2 p = (vUv - 0.5) * 2.0;
-        p.y *= 1.15;
         float r = length(p);
         float a = atan(p.y, p.x);
 
-        // Swirling arcane turquoise & gold vortex
-        float spiral1 = sin(a * 6.0 - r * 11.0 + uTime * 4.2) * 0.5 + 0.5;
-        float spiral2 = cos(a * 4.0 + r * 8.0 - uTime * 2.8) * 0.5 + 0.5;
-        float core = exp(-r * 2.1);
-        float ring = smoothstep(0.95, 0.68, r) * smoothstep(0.35, 0.72, r);
-        float edgeMask = smoothstep(1.02, 0.78, r);
+        // High-energy futuristic space-station holographic vortex (always swirling in blue standby, supercharged when unlocked)
+        float speed = mix(2.8, 5.6, uActive);
+        float spiral1 = sin(a * 7.0 - r * 14.0 + uTime * speed) * 0.5 + 0.5;
+        float spiral2 = cos(a * 5.0 + r * 10.0 - uTime * (speed * 0.72)) * 0.5 + 0.5;
+        float spiral3 = sin(a * 12.0 - r * 22.0 + uTime * (speed * 1.35)) * 0.5 + 0.5;
+        float core = exp(-r * 2.2);
+        float innerRing = smoothstep(0.08, 0.0, abs(r - 0.68 + sin(a * 6.0 + uTime * 2.0) * 0.02));
+        float outerRing = smoothstep(0.11, 0.0, abs(r - 0.88));
+        float edgeMask = smoothstep(1.0, 0.84, r);
 
-        vec3 colDeep = vec3(0.05, 0.45, 0.75);
-        vec3 colAqua = vec3(0.12, 0.96, 0.82);
-        vec3 colGold = vec3(1.0, 0.88, 0.45);
+        vec3 colDeep = vec3(0.03, 0.24, 0.68);
+        vec3 colElectric = vec3(0.14, 0.78, 1.0);
+        vec3 colMint = vec3(0.20, 0.98, 0.80);
+        vec3 colCore = vec3(0.90, 0.98, 1.0);
 
-        vec3 col = mix(colDeep, colAqua, spiral1 * 0.75 + 0.25);
-        col = mix(col, colGold, spiral2 * ring * 0.65 + core * 0.55);
-        col += vec3(0.9, 1.0, 0.98) * core * 0.9;
+        vec3 baseCol = mix(colDeep, colElectric, spiral1 * 0.7 + spiral2 * 0.3);
+        vec3 unlockedCol = mix(colElectric, colMint, spiral1 * 0.65 + spiral3 * 0.35);
+        vec3 col = mix(baseCol, unlockedCol, uActive);
 
-        float alpha = edgeMask * (0.45 + spiral1 * 0.45 + core * 0.5) * uActive;
-        gl_FragColor = vec4(col * 1.35, clamp(alpha, 0.0, 0.96));
+        col += colElectric * innerRing * 1.15;
+        col += mix(colElectric, colMint, uActive) * outerRing * 1.35;
+        col += colCore * core * mix(0.85, 1.45, uActive);
+
+        float presence = mix(0.72, 1.0, uActive);
+        float alpha = edgeMask * (0.52 + spiral1 * 0.38 + core * 0.45 + outerRing * 0.4) * presence;
+        gl_FragColor = vec4(col * mix(1.25, 1.75, uActive), clamp(alpha, 0.0, 0.96));
       }
     `,
   });

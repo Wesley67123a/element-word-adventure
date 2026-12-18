@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getElementInfo } from '../game/elements.js';
 import { createElementCardTexture } from './textures.js';
+import { createAncientPbrTextures } from './ancientPbrTextures.js';
 
 const _camPos = new THREE.Vector3();
 const _camDir = new THREE.Vector3();
@@ -13,7 +14,7 @@ const _ctrl = new THREE.Vector3();
 const _pos = new THREE.Vector3();
 
 /**
- * 管理場景中所有漂浮 3D 全息元素卡片、隔空弧線吸取動畫、星光拖尾與通關 3D 彩紙爆炸
+ * 管理場景中所有懸浮「厚實金屬邊框＋鋼化玻璃質感」大型元素展示牌、真實投射陰影、柔光環粒子、隔空吸取與通關彩紙
  */
 export class ElementCardManager {
   constructor(scene, maxAniso, glowTex, textures = null) {
@@ -29,17 +30,60 @@ export class ElementCardManager {
     this.lockedUid = null;
     this.hintedSymbol = null;
 
-    this.cardGeo = new THREE.BoxGeometry(1.52, 1.9, 0.09);
-    this.rimMat = new THREE.MeshPhysicalMaterial({
-      map: textures?.brass?.map || null,
-      normalMap: textures?.brass?.normalMap || null,
-      roughnessMap: textures?.brass?.roughnessMap || null,
-      color: '#f8d264',
-      metalness: 0.94,
-      roughness: 0.16,
-      clearcoat: 0.85,
-      envMapIntensity: 1.5,
+    const labPbr = createAncientPbrTextures(maxAniso);
+
+    // Enlarged monumental futuristic floating element slabs (thick dark-alloy bezel + energy glass)
+    this.cardW = 2.68;
+    this.cardH = 3.38;
+    this.cardD = 0.32;
+
+    // Recessed energy-glass core slab (inset inside thick machined dark futuristic titanium bezel)
+    this.glassCoreGeo = new THREE.BoxGeometry(this.cardW - 0.24, this.cardH - 0.24, 0.2);
+    // Outer tempered energy-glass reflection shell
+    this.glassShellGeo = new THREE.BoxGeometry(this.cardW - 0.18, this.cardH - 0.18, 0.26);
+
+    // Heavy machined futuristic dark-titanium bezel rails + precision corner armor + hex bolts
+    this.railHGeo = new THREE.BoxGeometry(this.cardW + 0.08, 0.18, this.cardD);
+    this.railVGeo = new THREE.BoxGeometry(0.18, this.cardH - 0.14, this.cardD);
+    this.cornerCapGeo = new THREE.BoxGeometry(0.3, 0.3, this.cardD + 0.05);
+    this.boltGeo = new THREE.CylinderGeometry(0.045, 0.045, this.cardD + 0.08, 6);
+    this.boltGeo.rotateX(Math.PI / 2);
+
+    this.metalFrameMat = new THREE.MeshPhysicalMaterial({
+      map: labPbr.brushedSteel.map,
+      normalMap: labPbr.brushedSteel.normalMap,
+      normalScale: new THREE.Vector2(1.25, 1.25),
+      roughnessMap: labPbr.brushedSteel.roughnessMap,
+      color: '#2b3b52',
+      metalness: 0.95,
+      roughness: 0.2,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.1,
+      envMapIntensity: 2.15,
     });
+
+    this.darkBoltMat = new THREE.MeshStandardMaterial({
+      color: '#cbd5e1',
+      metalness: 0.95,
+      roughness: 0.22,
+    });
+
+    this.glassEdgeMat = new THREE.MeshPhysicalMaterial({
+      color: '#bae6fd',
+      emissive: '#0ea5e9',
+      emissiveIntensity: 0.18,
+      roughness: 0.04,
+      metalness: 0.1,
+      transmission: 0.0,
+      transparent: true,
+      opacity: 0.24,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.025,
+      reflectivity: 1.0,
+      envMapIntensity: 2.35,
+      depthWrite: false,
+    });
+
     this.trailGeo = new THREE.SpriteMaterial({
       map: glowTex,
       color: '#ffffff',
@@ -78,82 +122,171 @@ export class ElementCardManager {
       root.position.set(cardData.x, 0, cardData.z);
       this.scene.add(root);
 
-      // Front & Back foil card material with engraved Bohr orbital normal relief & holographic clearcoat
+      // Edge-lit LED channel material along glass core perimeter
+      const edgeGlowMat = new THREE.MeshStandardMaterial({
+        color: info.accent,
+        emissive: new THREE.Color(info.color),
+        emissiveIntensity: 1.35,
+        roughness: 0.16,
+        metalness: 0.25,
+      });
+
+      // Category-specific physical PBR material response (real metallic luster vs plasma glass vs wafer vs mineral)
+      const cat = info.category || '';
+      const isMetal = /金屬|鑭系|錒系/.test(cat) && !/類金屬/.test(cat);
+      const isNoble = /惰性氣體/.test(cat);
+      const isMetalloid = /類金屬/.test(cat);
+
       const faceMat = new THREE.MeshPhysicalMaterial({
         map: tex,
         normalMap: this.textures?.cardFoil?.normalMap || null,
-        normalScale: new THREE.Vector2(0.28, 0.28),
+        normalScale: new THREE.Vector2(isMetal ? 0.32 : 0.2, isMetal ? 0.32 : 0.2),
         roughnessMap: this.textures?.cardFoil?.roughnessMap || null,
-        roughness: 0.22,
-        metalness: 0.22,
+        roughness: isMetal ? 0.16 : isNoble ? 0.06 : isMetalloid ? 0.14 : 0.22,
+        metalness: isMetal ? 0.84 : isMetalloid ? 0.65 : isNoble ? 0.12 : 0.22,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.08,
-        iridescence: 0.85,
-        iridescenceIOR: 1.45,
+        clearcoatRoughness: isMetal ? 0.06 : 0.04,
+        iridescence: isMetalloid ? 0.85 : isNoble ? 0.65 : isMetal ? 0.2 : 0.32,
+        iridescenceIOR: 1.48,
         iridescenceThicknessRange: [180, 520],
-        sheen: 0.45,
-        sheenColor: new THREE.Color('#a5f3fc'),
-        envMapIntensity: 1.6,
+        reflectivity: 1.0,
+        envMapIntensity: isMetal ? 2.15 : isMetalloid ? 2.05 : 1.85,
         emissive: new THREE.Color(info.color),
-        emissiveIntensity: 0.12,
+        emissiveIntensity: isNoble ? 0.34 : isMetal ? 0.12 : 0.18,
       });
 
-      const materials = [
-        this.rimMat,
-        this.rimMat,
-        this.rimMat,
-        this.rimMat,
+      const coreMaterials = [
+        edgeGlowMat,
+        edgeGlowMat,
+        edgeGlowMat,
+        edgeGlowMat,
         faceMat,
         faceMat,
       ];
 
       const cardHolder = new THREE.Group();
-      cardHolder.position.y = 2.05;
+      cardHolder.position.y = 2.98;
       root.add(cardHolder);
 
-      const cardMesh = new THREE.Mesh(this.cardGeo, materials);
+      // Main raycastable glass display core
+      const cardMesh = new THREE.Mesh(this.glassCoreGeo, coreMaterials);
       cardMesh.userData.cardUid = cardData.uid;
       cardMesh.castShadow = true;
+      cardMesh.receiveShadow = true;
       cardHolder.add(cardMesh);
 
+      // Subtle outer tempered glass reflection layer for realistic depth & specular sheen
+      const glassShell = new THREE.Mesh(this.glassShellGeo, this.glassEdgeMat);
+      cardHolder.add(glassShell);
+
+      // Heavy machined brushed-metal outer bezel frame (top, bottom, left, right rails)
+      const topRail = new THREE.Mesh(this.railHGeo, this.metalFrameMat);
+      topRail.position.y = this.cardH * 0.5 - 0.04;
+      topRail.castShadow = true;
+      topRail.receiveShadow = true;
+      cardHolder.add(topRail);
+
+      const botRail = new THREE.Mesh(this.railHGeo, this.metalFrameMat);
+      botRail.position.y = -(this.cardH * 0.5 - 0.04);
+      botRail.castShadow = true;
+      botRail.receiveShadow = true;
+      cardHolder.add(botRail);
+
+      const leftRail = new THREE.Mesh(this.railVGeo, this.metalFrameMat);
+      leftRail.position.x = -(this.cardW * 0.5 - 0.04);
+      leftRail.castShadow = true;
+      leftRail.receiveShadow = true;
+      cardHolder.add(leftRail);
+
+      const rightRail = new THREE.Mesh(this.railVGeo, this.metalFrameMat);
+      rightRail.position.x = this.cardW * 0.5 - 0.04;
+      rightRail.castShadow = true;
+      rightRail.receiveShadow = true;
+      cardHolder.add(rightRail);
+
+      // 4 machined corner brackets + precision hex bolts
+      const cx = this.cardW * 0.5 - 0.03;
+      const cy = this.cardH * 0.5 - 0.03;
+      for (const sx of [-1, 1]) {
+        for (const sy of [-1, 1]) {
+          const cap = new THREE.Mesh(this.cornerCapGeo, this.metalFrameMat);
+          cap.position.set(sx * cx, sy * cy, 0);
+          cap.castShadow = true;
+          cardHolder.add(cap);
+
+          const bolt = new THREE.Mesh(this.boltGeo, this.darkBoltMat);
+          bolt.position.set(sx * cx, sy * cy, 0);
+          cardHolder.add(bolt);
+        }
+      }
+
+      // Refined, delicate physical optical light halos (not clunky toy rings)
       const haloMat = new THREE.MeshBasicMaterial({
         color: info.accent,
         transparent: true,
-        opacity: 0.52,
+        opacity: 0.34,
         blending: THREE.AdditiveBlending,
+        depthWrite: false,
       });
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.032, 6, 28), haloMat);
-      halo.rotation.x = Math.PI * 0.42;
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(1.72, 0.018, 8, 44), haloMat);
+      halo.rotation.x = Math.PI * 0.44;
       cardHolder.add(halo);
 
-      const innerHalo = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.022, 6, 24), haloMat);
+      const innerHalo = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.012, 8, 36), haloMat);
       innerHalo.rotation.x = -Math.PI * 0.38;
-      innerHalo.rotation.y = Math.PI * 0.35;
+      innerHalo.rotation.y = Math.PI * 0.32;
       cardHolder.add(innerHalo);
 
+      // Orbiting fine micro-particles around each physical slab
+      const pCount = 12;
+      const pPos = new Float32Array(pCount * 3);
+      for (let p = 0; p < pCount; p++) {
+        const a = (p / pCount) * Math.PI * 2;
+        const r = 1.35 + (p % 3) * 0.28;
+        pPos[p * 3] = Math.cos(a) * r;
+        pPos[p * 3 + 1] = ((p % 5) - 2) * 0.52;
+        pPos[p * 3 + 2] = Math.sin(a) * r * 0.55;
+      }
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+      const pMat = new THREE.PointsMaterial({
+        map: this.glowTex,
+        color: info.accent,
+        size: 0.22,
+        transparent: true,
+        opacity: 0.65,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const auraParticles = new THREE.Points(pGeo, pMat);
+      cardHolder.add(auraParticles);
+
+      // Subtle vertical optical locator shimmer (very soft, non-intrusive)
       const beaconMat = new THREE.MeshBasicMaterial({
         color: info.color,
         transparent: true,
-        opacity: 0.18,
+        opacity: 0.06,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
-      const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.72, 7.8, 12, 1, true), beaconMat);
-      beacon.position.y = 3.9;
+      const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.95, 5.2, 14, 1, true), beaconMat);
+      beacon.position.y = 2.6;
       root.add(beacon);
 
+      // Soft physical light-bounce reflection pool on the white cleanroom floor directly beneath the slab
       const groundRingMat = new THREE.MeshBasicMaterial({
+        map: this.glowTex,
         color: info.accent,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.45,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
-      const groundRing = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.94, 24), groundRingMat);
+      const groundRing = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), groundRingMat);
       groundRing.rotation.x = -Math.PI / 2;
-      groundRing.position.y = 0.06;
+      groundRing.position.y = 0.025;
       root.add(groundRing);
 
       this.items.set(cardData.uid, {
@@ -165,9 +298,11 @@ export class ElementCardManager {
         cardHolder,
         cardMesh,
         faceMat,
+        edgeGlowMat,
         halo,
         innerHalo,
         haloMat,
+        auraParticles,
         beacon,
         beaconMat,
         groundRing,
@@ -204,14 +339,14 @@ export class ElementCardManager {
       entry.cardHolder.getWorldPosition(_toCard);
       _toCard.sub(_camPos);
       const dist = _toCard.length();
-      if (dist > 68 || dist < 0.8) continue;
+      if (dist > 82 || dist < 0.8) continue;
 
       _dir.copy(_toCard).divideScalar(dist);
       const dot = _camDir.dot(_dir);
-      if (dot < 0.945) continue;
+      if (dot < 0.94) continue;
 
       const anglePenalty = (1 - dot) * 140;
-      const score = anglePenalty + dist * 0.035;
+      const score = anglePenalty + dist * 0.032;
       if (score < bestScore) {
         bestScore = score;
         bestEntry = entry;
@@ -240,7 +375,6 @@ export class ElementCardManager {
     const startWorld = new THREE.Vector3();
     entry.cardHolder.getWorldPosition(startWorld);
 
-    // Detach cardHolder into world space for smooth Bezier arc straight to player hand
     this.scene.attach(entry.cardHolder);
     entry.cardHolder.position.copy(startWorld);
 
@@ -257,9 +391,14 @@ export class ElementCardManager {
   }
 
   /**
-   * 退回或重置時將卡片優雅放回原本草地位置
+   * 退回或重置時將卡片優雅放回原本位置（同時取消飛行中動畫）
    */
   restoreCard(uid) {
+    for (let i = this.flyingAnimations.length - 1; i >= 0; i--) {
+      if (this.flyingAnimations[i].entry?.uid === uid) {
+        this.flyingAnimations.splice(i, 1);
+      }
+    }
     const entry = this.items.get(uid);
     if (!entry) return;
     entry.collected = false;
@@ -268,9 +407,17 @@ export class ElementCardManager {
     entry.beacon.visible = true;
     entry.groundRing.visible = true;
     entry.root.attach(entry.cardHolder);
-    entry.cardHolder.position.set(0, 2.05, 0);
+    entry.cardHolder.position.set(0, 2.98, 0);
     entry.cardHolder.scale.setScalar(1);
     entry.cardHolder.rotation.set(0, 0, 0);
+  }
+
+  cancelLastFlying() {
+    if (this.flyingAnimations.length === 0) return null;
+    const anim = this.flyingAnimations.pop();
+    const uid = anim?.entry?.uid;
+    if (uid) this.restoreCard(uid);
+    return uid || null;
   }
 
   restoreAll() {
@@ -345,48 +492,51 @@ export class ElementCardManager {
   }
 
   update(elapsed, dt, cameraPos = null) {
-    // 1. Animate idle floating, gentle player-facing shimmer sway, & lock-on / hint pulse
     for (const entry of this.items.values()) {
       if (entry.collected || entry.flying) continue;
 
       const isLocked = entry.uid === this.lockedUid;
       const isHinted = this.hintedSymbol && entry.symbol === this.hintedSymbol;
 
-      entry.cardHolder.position.y = 2.02 + Math.sin(elapsed * 1.35 + entry.phase) * 0.1;
+      entry.cardHolder.position.y = 2.98 + Math.sin(elapsed * 1.15 + entry.phase) * 0.11;
       if (cameraPos) {
         const faceAngle = Math.atan2(
           cameraPos.x - entry.homePos.x,
           cameraPos.z - entry.homePos.z
         );
-        const sway = Math.sin(elapsed * (isLocked ? 1.6 : 0.85) + entry.phase) * 0.16;
+        const sway = Math.sin(elapsed * (isLocked ? 1.4 : 0.72) + entry.phase) * 0.14;
         entry.cardHolder.rotation.y = faceAngle + sway;
       } else {
-        entry.cardHolder.rotation.y = elapsed * (isLocked ? 1.1 : 0.45) + entry.phase;
+        entry.cardHolder.rotation.y = elapsed * (isLocked ? 0.95 : 0.38) + entry.phase;
       }
 
-      const targetScale = isLocked ? 1.14 : isHinted ? 1.07 + Math.sin(elapsed * 4.2) * 0.04 : 1.0;
+      const targetScale = isLocked ? 1.11 : isHinted ? 1.06 + Math.sin(elapsed * 4.2) * 0.035 : 1.0;
       const curScale = entry.cardHolder.scale.x;
       entry.cardHolder.scale.setScalar(curScale + (targetScale - curScale) * Math.min(1, dt * 10));
 
-      entry.faceMat.emissiveIntensity = isLocked ? 0.36 : isHinted ? 0.30 : 0.12;
-      entry.halo.rotation.z = elapsed * (isLocked ? 2.6 : 1.0);
-      entry.innerHalo.rotation.z = -elapsed * (isLocked ? 3.2 : 1.4);
-      entry.haloMat.opacity = isLocked ? 0.9 : isHinted ? 0.8 : 0.42;
+      entry.faceMat.emissiveIntensity = isLocked ? 0.34 : isHinted ? 0.28 : 0.14;
+      entry.edgeGlowMat.emissiveIntensity = isLocked ? 2.2 : isHinted ? 1.9 : 1.25;
+
+      entry.halo.rotation.z = elapsed * (isLocked ? 1.9 : 0.75);
+      entry.innerHalo.rotation.z = -elapsed * (isLocked ? 2.4 : 1.05);
+      entry.auraParticles.rotation.y = elapsed * 0.45 + entry.phase;
+      entry.haloMat.opacity = isLocked ? 0.62 : isHinted ? 0.56 : 0.28;
       entry.haloMat.color.set(isLocked ? '#34f5c5' : isHinted ? '#fde047' : entry.info.accent);
 
       entry.beaconMat.opacity = isHinted
-        ? 0.30 + Math.sin(elapsed * 6.5) * 0.1
+        ? 0.16 + Math.sin(elapsed * 6.5) * 0.06
         : isLocked
-          ? 0.22
-          : 0.18;
+          ? 0.11
+          : 0.045;
       entry.beaconMat.color.set(isHinted ? '#fde047' : entry.info.color);
 
-      const ringPulse = 1.0 + Math.sin(elapsed * 2.8 + entry.phase) * 0.1;
-      entry.groundRing.scale.setScalar(isLocked ? 1.24 : ringPulse);
+      const ringPulse = 1.0 + Math.sin(elapsed * 2.2 + entry.phase) * 0.08;
+      entry.groundRing.scale.setScalar(isLocked ? 1.22 : ringPulse);
       entry.groundRingMat.color.set(isHinted ? '#fde047' : entry.info.accent);
+      entry.groundRingMat.opacity = isLocked ? 0.65 : isHinted ? 0.58 : 0.38;
     }
 
-    // 2. Update telekinetic Bezier arc suction animations
+    // Update telekinetic Bezier arc suction animations
     for (let i = this.flyingAnimations.length - 1; i >= 0; i--) {
       const anim = this.flyingAnimations[i];
       anim.elapsed += dt;
@@ -394,45 +544,43 @@ export class ElementCardManager {
       const t = Math.min(1, anim.elapsed / anim.duration);
       const ease = 1 - Math.pow(1 - t, 3);
 
-      // Compute dynamic destination just below-center of camera ("in hand")
       anim.camera.getWorldPosition(_camPos);
       anim.camera.getWorldDirection(_camForward);
       _dest.copy(_camPos).addScaledVector(_camForward, 1.35).addScaledVector(_camUp, -0.48);
 
-      // Elevated arc control point
-      _ctrl.copy(anim.startWorld).lerp(_dest, 0.48);
-      _ctrl.y += 2.6;
+      _ctrl.lerpVectors(anim.startWorld, _dest, 0.48);
+      _ctrl.y += 1.65;
 
-      // Quadratic Bezier P(t) = (1-t)^2 P0 + 2(1-t)t P1 + t^2 P2
       const inv = 1 - ease;
       _pos
-        .set(0, 0, 0)
-        .addScaledVector(anim.startWorld, inv * inv)
+        .copy(anim.startWorld)
+        .multiplyScalar(inv * inv)
         .addScaledVector(_ctrl, 2 * inv * ease)
         .addScaledVector(_dest, ease * ease);
 
       anim.entry.cardHolder.position.copy(_pos);
-      anim.entry.cardHolder.rotation.y += dt * 11.0;
-      anim.entry.cardHolder.rotation.z = Math.sin(t * Math.PI) * 0.45;
-      anim.entry.cardHolder.scale.setScalar(1.0 - ease * 0.72);
+      anim.entry.cardHolder.rotation.y += dt * 11.5;
+      anim.entry.cardHolder.rotation.x += dt * 4.5;
+      anim.entry.cardHolder.scale.setScalar(Math.max(0.16, 1.08 - ease * 0.85));
 
-      if (anim.sparkTimer > 0.036) {
+      if (anim.sparkTimer >= 0.03) {
         anim.sparkTimer = 0;
         this.spawnTrailSpark(_pos, anim.entry.info.accent);
-        this.spawnTrailSpark(_pos, '#fff7cc');
       }
 
       if (t >= 1) {
-        anim.entry.flying = false;
         anim.entry.collected = true;
+        anim.entry.flying = false;
         anim.entry.root.visible = false;
         anim.entry.root.attach(anim.entry.cardHolder);
+        anim.entry.cardHolder.position.set(0, 2.98, 0);
+        anim.entry.cardHolder.scale.setScalar(1);
         this.flyingAnimations.splice(i, 1);
         if (anim.onArrive) anim.onArrive(anim.entry);
       }
     }
 
-    // 3. Update glowing starlight trails
+    // Update spark trails
     for (let i = this.trails.length - 1; i >= 0; i--) {
       const tr = this.trails[i];
       tr.life += dt;
@@ -442,13 +590,12 @@ export class ElementCardManager {
         this.trails.splice(i, 1);
         continue;
       }
-      const p = tr.life / tr.maxLife;
       tr.sprite.position.addScaledVector(tr.vel, dt);
-      tr.sprite.material.opacity = (1 - p) * 0.92;
-      tr.sprite.scale.multiplyScalar(0.975);
+      tr.sprite.material.opacity = 1 - tr.life / tr.maxLife;
+      tr.sprite.scale.multiplyScalar(0.96);
     }
 
-    // 4. Update 3D celebration confetti
+    // Update celebration 3D confetti burst
     for (let i = this.confetti.length - 1; i >= 0; i--) {
       const cf = this.confetti[i];
       cf.life += dt;
@@ -458,12 +605,9 @@ export class ElementCardManager {
         this.confetti.splice(i, 1);
         continue;
       }
-      cf.vel.y -= 9.2 * dt;
+      cf.vel.y -= 9.5 * dt;
+      cf.vel.multiplyScalar(0.992);
       cf.mesh.position.addScaledVector(cf.vel, dt);
-      if (cf.mesh.position.y < 0.08) {
-        cf.mesh.position.y = 0.08;
-        cf.vel.multiplyScalar(0.4);
-      }
       cf.mesh.rotation.x += cf.rotVel.x * dt;
       cf.mesh.rotation.y += cf.rotVel.y * dt;
       cf.mesh.rotation.z += cf.rotVel.z * dt;

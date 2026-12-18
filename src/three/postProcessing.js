@@ -97,10 +97,10 @@ export function createPostProcessingPipeline(renderer, scene, camera, { getTarge
 
     const renderPass = new RenderPass(scene, camera);
     bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5))),
-      0.44,
-      0.54,
-      0.94
+      new THREE.Vector2(Math.max(1, Math.floor(w * 0.35)), Math.max(1, Math.floor(h * 0.35))),
+      0.16,
+      0.34,
+      1.32
     );
     const outputPass = new OutputPass();
     finishPass = new ShaderPass(CinematicFinishShader);
@@ -113,7 +113,7 @@ export function createPostProcessingPipeline(renderer, scene, camera, { getTarge
     composer = null;
   }
 
-  const baseBloomStrength = 0.44;
+  const baseBloomStrength = 0.16;
   let bloomPulse = 0;
 
   return {
@@ -125,7 +125,7 @@ export function createPostProcessingPipeline(renderer, scene, camera, { getTarge
       composer.setPixelRatio(newDpr);
       composer.setSize(newW, newH);
       if (bloomPass) {
-        bloomPass.resolution.set(Math.max(1, Math.floor(newW * 0.5)), Math.max(1, Math.floor(newH * 0.5)));
+        bloomPass.resolution.set(Math.max(1, Math.floor(newW * 0.35)), Math.max(1, Math.floor(newH * 0.35)));
       }
     },
     render(ultraQuality, dt, elapsed) {

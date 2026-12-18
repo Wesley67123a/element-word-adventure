@@ -94,7 +94,11 @@ export class GameState {
   }
 
   get currentLevel() {
-    return LEVELS[this.levelIndex];
+    const base = LEVELS[this.levelIndex];
+    if (this.activeProp) {
+      return { ...base, ...this.activeProp };
+    }
+    return base;
   }
 
   get totalLevels() {
@@ -105,9 +109,20 @@ export class GameState {
     return this.collected.map((item) => item.symbol).join('').toUpperCase();
   }
 
-  loadLevel(index) {
+  loadLevel(index, randomizeProp = false) {
     this.levelIndex = Math.max(0, Math.min(index, LEVELS.length - 1));
-    this.cards = buildLevelCardList(this.currentLevel, this.rng);
+    const base = LEVELS[this.levelIndex];
+    if (Array.isArray(base.propPool) && base.propPool.length > 0) {
+      if (randomizeProp) {
+        const pick = base.propPool[Math.floor(this.rng() * base.propPool.length)];
+        this.activeProp = { ...pick };
+      } else {
+        this.activeProp = { ...base.propPool[0] };
+      }
+    } else {
+      this.activeProp = null;
+    }
+    this.cards = buildLevelCardList(base, this.rng);
     this.collected = [];
     this.hintStage = 0;
     this.suggestedTarget = null;
@@ -116,6 +131,23 @@ export class GameState {
     this.gateUnlocked = false;
     this.levelCleared = false;
     this.solvedWordInfo = null;
+    return this.currentLevel;
+  }
+
+  /**
+   * 隨機切換本關展示台 3D 靈感模型（保證不重複上一個）
+   */
+  randomizeHintProp() {
+    const base = LEVELS[this.levelIndex];
+    if (!Array.isArray(base.propPool) || base.propPool.length <= 1) {
+      return this.currentLevel;
+    }
+    const curType = this.activeProp?.propType || base.propType;
+    const others = base.propPool.filter((p) => p.propType !== curType);
+    const pick = others[Math.floor(this.rng() * others.length)] || base.propPool[0];
+    this.activeProp = { ...pick };
+    this.hintStage = 0;
+    this.suggestedTarget = null;
     return this.currentLevel;
   }
 
@@ -268,6 +300,25 @@ export class GameState {
       card.collected = false;
     }
     return { ok: true, restored: popped, card };
+  }
+
+  /**
+   * 退回指定 UID 的任意一張已收集元素卡片（支援點擊第一張或中間任意選錯的卡片直接撤回）
+   */
+  removeCollected(uid) {
+    if (!uid || this.levelCleared || this.gateUnlocked || this.levelFailed) {
+      return { ok: false };
+    }
+    const idx = this.collected.findIndex((item) => item.uid === uid);
+    if (idx === -1) {
+      return { ok: false };
+    }
+    const [removed] = this.collected.splice(idx, 1);
+    const card = this.cards.find((c) => c.uid === removed.uid);
+    if (card) {
+      card.collected = false;
+    }
+    return { ok: true, restored: removed, card };
   }
 
   /**

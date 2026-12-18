@@ -247,7 +247,8 @@ export function createSpaceEnvMap(renderer) {
 }
 
 /**
- * 產生超銳利 1024x1280 全息雷射元素卡片貼圖（含對角光澤漸層、微點雷射反光與雙金邊框）
+ * 產生極致銳利 1024x1280 科學展覽級「真實元素物理質感」展示牌貼圖
+ * 依元素類別呈現真實金屬拉絲、電漿氣體輝光、碳晶格／礦物晶體、矽晶圓微影等表面材質
  */
 export function createElementCardTexture(elementInfo, maxAniso = 8) {
   const w = 1024;
@@ -257,143 +258,296 @@ export function createElementCardTexture(elementInfo, maxAniso = 8) {
   canvas.height = h;
   const ctx = canvas.getContext('2d');
 
-  // Rich crystal-card background gradient
+  const sym = elementInfo.symbol || '';
+  const cat = elementInfo.category || '';
+  const isMetal = /金屬|鑭系|錒系/.test(cat) && !/類金屬/.test(cat);
+  const isNoble = /惰性氣體/.test(cat);
+  const isMetalloid = /類金屬/.test(cat);
+
+  // 1. Category-specific physical base material gradient
   const bg = ctx.createLinearGradient(0, 0, w, h);
-  bg.addColorStop(0, elementInfo.bgDark);
-  bg.addColorStop(0.48, elementInfo.color);
-  bg.addColorStop(1, elementInfo.bgDark);
+  if (sym === 'Au') {
+    bg.addColorStop(0, '#3b2606');
+    bg.addColorStop(0.32, '#c89228');
+    bg.addColorStop(0.54, '#f8d878');
+    bg.addColorStop(0.78, '#a87018');
+    bg.addColorStop(1, '#2b1a04');
+  } else if (sym === 'Cu') {
+    bg.addColorStop(0, '#36150c');
+    bg.addColorStop(0.38, '#b85d38');
+    bg.addColorStop(0.56, '#e69772');
+    bg.addColorStop(1, '#290f08');
+  } else if (isMetal) {
+    // Machined brushed alloy sheen tinted by element family
+    bg.addColorStop(0, '#101826');
+    bg.addColorStop(0.28, elementInfo.bgDark);
+    bg.addColorStop(0.5, elementInfo.color);
+    bg.addColorStop(0.72, elementInfo.bgDark);
+    bg.addColorStop(1, '#0b111c');
+  } else if (isNoble) {
+    // Deep vacuum-tube obsidian glass for ionized plasma gases
+    bg.addColorStop(0, '#070916');
+    bg.addColorStop(0.5, elementInfo.bgDark);
+    bg.addColorStop(1, '#050712');
+  } else if (isMetalloid) {
+    // Iridescent silicon-wafer slate
+    bg.addColorStop(0, '#091521');
+    bg.addColorStop(0.45, '#123447');
+    bg.addColorStop(0.75, '#0d2638');
+    bg.addColorStop(1, '#07111a');
+  } else if (sym === 'C') {
+    // Deep graphite / graphene carbon weave
+    bg.addColorStop(0, '#0c1018');
+    bg.addColorStop(0.5, '#1b2433');
+    bg.addColorStop(1, '#090d14');
+  } else if (sym === 'S') {
+    // Volcanic crystalline amber-sulfur
+    bg.addColorStop(0, '#2a1f05');
+    bg.addColorStop(0.45, '#8a690d');
+    bg.addColorStop(0.7, '#b58d12');
+    bg.addColorStop(1, '#211703');
+  } else {
+    // Cryogenic / laboratory optical glass
+    bg.addColorStop(0, '#071220');
+    bg.addColorStop(0.48, elementInfo.bgDark);
+    bg.addColorStop(1, '#060c18');
+  }
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  // Diagonal prismatic sheen bands
+  // 2. Real physical micro-surface texture per element category
   ctx.save();
-  ctx.globalAlpha = 0.24;
-  const sheen = ctx.createLinearGradient(0, h * 0.15, w, h * 0.85);
-  sheen.addColorStop(0.0, 'rgba(255,255,255,0)');
-  sheen.addColorStop(0.28, 'rgba(255,255,255,0.85)');
-  sheen.addColorStop(0.42, 'rgba(186,230,253,0.45)');
-  sheen.addColorStop(0.58, 'rgba(254,240,138,0.65)');
-  sheen.addColorStop(0.74, 'rgba(255,255,255,0.85)');
-  sheen.addColorStop(1.0, 'rgba(255,255,255,0)');
-  ctx.fillStyle = sheen;
-  ctx.fillRect(0, 0, w, h);
-  ctx.restore();
-
-  // Holographic micro-dot sparkle matrix
-  ctx.save();
-  for (let row = 0; row < 28; row++) {
-    for (let col = 0; col < 22; col++) {
-      const x = 44 + col * 44 + (row % 2) * 22;
-      const y = 48 + row * 44;
-      const pulse = Math.sin(row * 0.7 + col * 0.9) * 0.5 + 0.5;
-      if (pulse > 0.45) {
-        ctx.fillStyle = `rgba(255,255,255,${(pulse - 0.35) * 0.28})`;
+  if (isMetal) {
+    // Anisotropic brushed-metal micro-grain scratches
+    for (let i = 0; i < 420; i++) {
+      const y = (i / 420) * h;
+      const alpha = 0.03 + ((i * 37) % 10) * 0.008;
+      ctx.strokeStyle = i % 2 === 0 ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha * 0.9})`;
+      ctx.lineWidth = 1.2 + (i % 3) * 0.6;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y + ((i % 5) - 2) * 2.5);
+      ctx.stroke();
+    }
+    // High-contrast metallic specular reflection band
+    const spec = ctx.createLinearGradient(0, h * 0.08, w, h * 0.92);
+    spec.addColorStop(0.0, 'rgba(255,255,255,0)');
+    spec.addColorStop(0.32, 'rgba(255,255,255,0.28)');
+    spec.addColorStop(0.46, 'rgba(255,248,224,0.1)');
+    spec.addColorStop(0.62, 'rgba(255,255,255,0.22)');
+    spec.addColorStop(1.0, 'rgba(255,255,255,0)');
+    ctx.fillStyle = spec;
+    ctx.fillRect(0, 0, w, h);
+  } else if (isNoble) {
+    // Ionized plasma discharge rings & spectral emission glow
+    const plasma = ctx.createRadialGradient(w * 0.5, h * 0.48, 40, w * 0.5, h * 0.48, 460);
+    plasma.addColorStop(0, elementInfo.accent);
+    plasma.addColorStop(0.28, elementInfo.color);
+    plasma.addColorStop(0.72, 'rgba(12, 18, 36, 0.25)');
+    plasma.addColorStop(1, 'rgba(6, 10, 22, 0)');
+    ctx.globalAlpha = 0.65;
+    ctx.fillStyle = plasma;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalAlpha = 0.32;
+    ctx.strokeStyle = elementInfo.accent;
+    ctx.lineWidth = 3;
+    for (let r = 140; r <= 440; r += 60) {
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.48, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (isMetalloid) {
+    // Silicon-wafer micro-lithography die grid
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.16)';
+    ctx.lineWidth = 2;
+    for (let gx = 64; gx < w; gx += 64) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, h);
+      ctx.stroke();
+    }
+    for (let gy = 64; gy < h; gy += 64) {
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(w, gy);
+      ctx.stroke();
+    }
+    // Iridescent wafer diagonal sheen
+    const irid = ctx.createLinearGradient(0, 0, w, h);
+    irid.addColorStop(0, 'rgba(56, 189, 248, 0.16)');
+    irid.addColorStop(0.5, 'rgba(168, 85, 247, 0.14)');
+    irid.addColorStop(1, 'rgba(52, 245, 197, 0.18)');
+    ctx.fillStyle = irid;
+    ctx.fillRect(0, 0, w, h);
+  } else if (sym === 'C') {
+    // Hexagonal graphene / diamond lattice pattern
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+    ctx.lineWidth = 2.5;
+    const hexR = 46;
+    const hexH = Math.sqrt(3) * hexR;
+    for (let row = -1; row < h / hexH + 2; row++) {
+      for (let col = -1; col < w / (hexR * 1.5) + 2; col++) {
+        const hx = col * hexR * 1.5;
+        const hy = row * hexH + (col % 2 ? hexH / 2 : 0);
         ctx.beginPath();
-        ctx.arc(x, y, 2.2 + pulse * 2.0, 0, Math.PI * 2);
-        ctx.fill();
+        for (let k = 0; k < 6; k++) {
+          const a = (Math.PI / 3) * k;
+          const px = hx + hexR * Math.cos(a);
+          const py = hy + hexR * Math.sin(a);
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
       }
+    }
+  } else if (sym === 'S') {
+    // Crystalline mineral facets for Sulfur
+    for (let i = 0; i < 48; i++) {
+      const fx = ((i * 211) % w);
+      const fy = ((i * 173) % h);
+      const fr = 65 + (i % 4) * 35;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(254, 240, 138, 0.12)' : 'rgba(161, 98, 7, 0.18)';
+      ctx.beginPath();
+      ctx.moveTo(fx, fy - fr);
+      ctx.lineTo(fx + fr * 0.85, fy);
+      ctx.lineTo(fx, fy + fr * 0.9);
+      ctx.lineTo(fx - fr * 0.85, fy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(254, 249, 195, 0.16)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  } else {
+    // Cryogenic glass frost & optical vapor rings for O, H, N, Halogens
+    const mist = ctx.createRadialGradient(w * 0.5, h * 0.48, 30, w * 0.5, h * 0.48, 440);
+    mist.addColorStop(0, 'rgba(224, 242, 254, 0.28)');
+    mist.addColorStop(0.55, 'rgba(56, 189, 248, 0.12)');
+    mist.addColorStop(1, 'rgba(7, 18, 32, 0)');
+    ctx.fillStyle = mist;
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 90; i++) {
+      const dx = (i * 167 + 41) % w;
+      const dy = (i * 223 + 37) % h;
+      const dr = 3 + (i % 5) * 2.2;
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.12)';
+      ctx.beginPath();
+      ctx.arc(dx, dy, dr, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
   ctx.restore();
 
-  // Central translucent luminous orb behind symbol
-  const orb = ctx.createRadialGradient(w * 0.5, h * 0.48, 30, w * 0.5, h * 0.48, 340);
-  orb.addColorStop(0, 'rgba(255,255,255,0.42)');
-  orb.addColorStop(0.55, 'rgba(255,255,255,0.12)');
-  orb.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = orb;
-  ctx.beginPath();
-  ctx.arc(w * 0.5, h * 0.48, 340, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Subtle Bohr orbital rings motif
+  // Subtle architectural Bohr orbital rings motif
   ctx.save();
-  ctx.translate(w * 0.5, h * 0.48);
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-  ctx.lineWidth = 4;
+  ctx.translate(w * 0.5, h * 0.47);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.lineWidth = 3;
   for (let a = 0; a < 3; a++) {
     ctx.save();
     ctx.rotate((a * Math.PI) / 3);
     ctx.beginPath();
-    ctx.ellipse(0, 0, 310, 118, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 325, 118, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
   ctx.restore();
 
-  // Outer golden foil frame & inner crisp light border
+  // 3. Outer champagne-gold precision bevel frame + inner hairline border
   const roundRect = (x, y, rw, rh, r) => {
     ctx.beginPath();
     ctx.roundRect(x, y, rw, rh, r);
   };
 
   const goldGrad = ctx.createLinearGradient(0, 0, w, h);
-  goldGrad.addColorStop(0, '#fff7cc');
-  goldGrad.addColorStop(0.35, '#fbbf24');
-  goldGrad.addColorStop(0.7, '#fde68a');
-  goldGrad.addColorStop(1, '#d97706');
+  goldGrad.addColorStop(0, '#fff7d6');
+  goldGrad.addColorStop(0.32, '#e8bc54');
+  goldGrad.addColorStop(0.68, '#fde68a');
+  goldGrad.addColorStop(1, '#9c6c18');
 
-  ctx.lineWidth = 26;
+  ctx.lineWidth = 22;
   ctx.strokeStyle = goldGrad;
-  roundRect(26, 26, w - 52, h - 52, 64);
+  roundRect(28, 28, w - 56, h - 56, 44);
   ctx.stroke();
 
-  ctx.lineWidth = 7;
-  ctx.strokeStyle = 'rgba(255,255,255,0.82)';
-  roundRect(62, 62, w - 124, h - 124, 42);
-  ctx.stroke();
-
-  // Atomic number pill (top-left)
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.58)';
-  roundRect(102, 102, 224, 110, 36);
-  ctx.fill();
   ctx.lineWidth = 4;
-  ctx.strokeStyle = elementInfo.accent;
-  roundRect(102, 102, 224, 110, 36);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
+  roundRect(58, 58, w - 116, h - 116, 28);
   ctx.stroke();
 
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '800 66px "Nunito", "Fredoka", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(String(elementInfo.number), 214, 160);
+  // Corner precision calibration crosshairs
+  ctx.strokeStyle = 'rgba(253, 230, 138, 0.72)';
+  ctx.lineWidth = 3;
+  for (const [cx0, cy0, sx, sy] of [
+    [82, 82, 1, 1],
+    [w - 82, 82, -1, 1],
+    [82, h - 82, 1, -1],
+    [w - 82, h - 82, -1, -1],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(cx0, cy0 + sy * 24);
+    ctx.lineTo(cx0, cy0);
+    ctx.lineTo(cx0 + sx * 24, cy0);
+    ctx.stroke();
+  }
 
-  // Category tag (top-right)
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
-  roundRect(w - 372, 112, 270, 90, 32);
+  // Atomic number badge (top-left, dark smoked glass + gold rim)
+  ctx.fillStyle = 'rgba(8, 13, 24, 0.78)';
+  roundRect(96, 98, 212, 108, 22);
   ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '700 40px "Cubic11", "Fredoka", sans-serif';
-  ctx.fillText(elementInfo.category, w - 237, 158);
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = 'rgba(247, 212, 126, 0.85)';
+  roundRect(96, 98, 212, 108, 22);
+  ctx.stroke();
 
-  // Giant bold Chemical Symbol with crisp drop shadow
-  ctx.save();
-  ctx.shadowColor = 'rgba(15,23,42,0.52)';
-  ctx.shadowBlur = 24;
-  ctx.shadowOffsetY = 12;
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 390px "Fredoka", "Nunito", system-ui, sans-serif';
+  ctx.fillStyle = '#fde68a';
+  ctx.font = '800 64px "Orbitron", "Space Grotesk", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(elementInfo.symbol, w * 0.5, h * 0.49);
+  ctx.fillText(String(elementInfo.number).padStart(2, '0'), 202, 154);
+
+  // Category & material finish pill (top-right)
+  ctx.fillStyle = 'rgba(8, 13, 24, 0.74)';
+  roundRect(w - 392, 104, 296, 94, 22);
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+  roundRect(w - 392, 104, 296, 94, 22);
+  ctx.stroke();
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '700 38px "Noto Sans TC", "Space Grotesk", sans-serif';
+  ctx.fillText(elementInfo.category, w - 244, 152);
+
+  // Giant razor-sharp Chemical Symbol with architectural shadow
+  ctx.save();
+  ctx.shadowColor = 'rgba(4, 8, 18, 0.72)';
+  ctx.shadowBlur = 28;
+  ctx.shadowOffsetY = 14;
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 385px "Space Grotesk", "Orbitron", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(elementInfo.symbol, w * 0.5, h * 0.48);
   ctx.restore();
 
-  // Bottom frosted nameplate
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.56)';
-  roundRect(102, h - 320, w - 204, 214, 42);
+  // Bottom luxury dark-glass exhibition nameplate
+  ctx.fillStyle = 'rgba(8, 13, 24, 0.82)';
+  roundRect(96, h - 322, w - 192, 218, 26);
   ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-  roundRect(102, h - 320, w - 204, 214, 42);
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = 'rgba(247, 212, 126, 0.78)';
+  roundRect(96, h - 322, w - 192, 218, 26);
   ctx.stroke();
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '900 108px "Cubic11", "Fredoka", sans-serif';
-  ctx.fillText(elementInfo.zhName, w * 0.5, h - 242);
+  ctx.font = '900 104px "Noto Sans TC", sans-serif';
+  ctx.fillText(elementInfo.zhName, w * 0.5, h - 240);
 
-  ctx.fillStyle = elementInfo.accent;
-  ctx.font = '700 52px "Nunito", system-ui, sans-serif';
-  ctx.fillText(elementInfo.enName.toUpperCase(), w * 0.5, h - 148);
+  ctx.fillStyle = '#fde68a';
+  ctx.font = '700 48px "Space Grotesk", "Orbitron", sans-serif';
+  ctx.fillText(elementInfo.enName.toUpperCase(), w * 0.5, h - 146);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -402,72 +556,119 @@ export function createElementCardTexture(elementInfo, maxAniso = 8) {
 }
 
 /**
- * 繪製大門上方即時密碼顯示螢幕貼圖
+ * 繪製傳送門上方懸浮全息投影（半透明藍色能量玻璃、清晰銳利密碼字槽與解鎖提示）
  */
 export function drawGateMarqueeCanvas(canvas, slots, levelNum, unlocked) {
   const w = canvas.width;
   const h = canvas.height;
   const ctx = canvas.getContext('2d');
 
-  // Deep starry slate stone screen
+  ctx.clearRect(0, 0, w, h);
+
+  // Translucent holographic blue/emerald energy glass backdrop
   const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, unlocked ? '#053b34' : '#10203a');
-  bg.addColorStop(1, unlocked ? '#0b5c4d' : '#182b4d');
+  if (unlocked) {
+    bg.addColorStop(0, 'rgba(6, 52, 46, 0.76)');
+    bg.addColorStop(0.5, 'rgba(10, 74, 62, 0.62)');
+    bg.addColorStop(1, 'rgba(4, 38, 36, 0.82)');
+  } else {
+    bg.addColorStop(0, 'rgba(6, 26, 56, 0.78)');
+    bg.addColorStop(0.5, 'rgba(10, 40, 82, 0.62)');
+    bg.addColorStop(1, 'rgba(5, 20, 44, 0.84)');
+  }
   ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
+  ctx.beginPath();
+  ctx.roundRect(10, 10, w - 20, h - 20, 22);
+  ctx.fill();
 
-  // Subtle illuminated border
-  ctx.lineWidth = 14;
-  ctx.strokeStyle = unlocked ? '#34f5c5' : '#fbbf24';
-  ctx.strokeRect(12, 12, w - 24, h - 24);
+  // Holographic scanlines
+  ctx.fillStyle = 'rgba(125, 211, 252, 0.06)';
+  for (let sy = 16; sy < h - 16; sy += 6) {
+    ctx.fillRect(14, sy, w - 28, 2);
+  }
 
-  // Header status text
-  ctx.fillStyle = unlocked ? '#99f6e4' : '#fde68a';
-  ctx.font = '800 42px "Cubic11", "Fredoka", sans-serif';
+  // Glowing holographic outer border & corner brackets
+  const mainColor = unlocked ? '#34f5c5' : '#38bdf8';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = mainColor;
+  ctx.beginPath();
+  ctx.roundRect(12, 12, w - 24, h - 24, 20);
+  ctx.stroke();
+
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = unlocked ? '#a7f3d0' : '#bae6fd';
+  for (const [cx0, cy0, sx, sy] of [
+    [22, 22, 1, 1],
+    [w - 22, 22, -1, 1],
+    [22, h - 22, 1, -1],
+    [w - 22, h - 22, -1, -1],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(cx0, cy0 + sy * 34);
+    ctx.lineTo(cx0, cy0);
+    ctx.lineTo(cx0 + sx * 34, cy0);
+    ctx.stroke();
+  }
+
+  // Header holographic status text
+  ctx.save();
+  ctx.shadowColor = mainColor;
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = unlocked ? '#a7f3d0' : '#bae6fd';
+  ctx.font = '800 36px "Orbitron", "Noto Sans TC", "Space Grotesk", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(
-    unlocked ? `第 ${levelNum} 關密碼解開 · 請進入傳送門` : `第 ${levelNum} 關 · 元素密碼聖殿`,
+    unlocked
+      ? `PORTAL UNLOCKED  ·  第 ${levelNum} 關傳送門已啟動，請步入能量漩渦`
+      : `QUANTUM PORTAL LOCK  ·  第 ${levelNum} 關全息解鎖密碼`,
     w / 2,
-    66
+    60
   );
+  ctx.restore();
 
-  // Letter slots
+  // Crisp glowing holographic letter slots
   const count = Math.max(1, slots.length);
   const gap = 22;
-  const boxW = Math.min(138, (w - 120 - gap * (count - 1)) / count);
-  const boxH = 156;
+  const boxW = Math.min(138, (w - 130 - gap * (count - 1)) / count);
+  const boxH = 158;
   const totalW = count * boxW + (count - 1) * gap;
   const startX = (w - totalW) / 2;
-  const boxY = 114;
+  const boxY = 108;
 
   slots.forEach((slot, idx) => {
     const bx = startX + idx * (boxW + gap);
     ctx.beginPath();
-    ctx.roundRect(bx, boxY, boxW, boxH, 22);
+    ctx.roundRect(bx, boxY, boxW, boxH, 16);
 
     if (unlocked || slot.correct) {
-      ctx.fillStyle = 'rgba(16, 185, 129, 0.32)';
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.34)';
       ctx.strokeStyle = '#34f5c5';
     } else if (slot.wrong) {
       ctx.fillStyle = 'rgba(245, 158, 11, 0.34)';
       ctx.strokeStyle = '#fb923c';
     } else {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-      ctx.strokeStyle = 'rgba(253, 230, 138, 0.65)';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
     }
     ctx.fill();
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 4;
     ctx.stroke();
 
-    ctx.fillStyle = slot.filled ? '#ffffff' : '#fde68a';
-    ctx.font = '900 94px "Fredoka", "Nunito", system-ui, sans-serif';
+    ctx.save();
+    ctx.shadowColor = unlocked ? '#34f5c5' : '#38bdf8';
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = slot.filled ? '#ffffff' : '#7dd3fc';
+    ctx.font = '800 94px "Orbitron", "Space Grotesk", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillText(slot.char, bx + boxW / 2, boxY + boxH / 2 + 4);
+    ctx.restore();
   });
 }
 
 /**
- * 繪製現場謎語木牌貼圖
+ * 繪製「懸浮全息投影提示板」貼圖（半透明藍色能量玻璃、銳利發光全息文字與圖示、動態掃描線）
  */
 export function createRiddleSignTexture(level) {
   const canvas = document.createElement('canvas');
@@ -475,77 +676,97 @@ export function createRiddleSignTexture(level) {
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
 
-  // Warm painted cedar wood plank
-  const bg = ctx.createLinearGradient(0, 0, 0, 512);
-  bg.addColorStop(0, '#7c4a24');
-  bg.addColorStop(0.5, '#683b1a');
-  bg.addColorStop(1, '#522c11');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 1024, 512);
+  ctx.clearRect(0, 0, 1024, 512);
 
-  // Subtle horizontal wood grain streaks
-  ctx.strokeStyle = 'rgba(42, 20, 8, 0.25)';
-  ctx.lineWidth = 4;
-  for (let i = 0; i < 24; i++) {
-    const y = i * 22 + 6;
+  // Translucent futuristic blue holographic energy glass panel
+  const bg = ctx.createLinearGradient(0, 0, 1024, 512);
+  bg.addColorStop(0, 'rgba(6, 28, 64, 0.74)');
+  bg.addColorStop(0.5, 'rgba(10, 48, 96, 0.58)');
+  bg.addColorStop(1, 'rgba(4, 22, 52, 0.78)');
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.roundRect(18, 18, 988, 476, 28);
+  ctx.fill();
+
+  // Holographic fine grid & horizontal scanlines
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.12)';
+  ctx.lineWidth = 1.5;
+  for (let gx = 48; gx < 980; gx += 64) {
     ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.bezierCurveTo(320, y + ((i % 3) - 1) * 8, 680, y - ((i % 3) - 1) * 8, 1024, y);
+    ctx.moveTo(gx, 22);
+    ctx.lineTo(gx, 490);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(125, 211, 252, 0.08)';
+  for (let sy = 24; sy < 488; sy += 7) {
+    ctx.fillRect(22, sy, 980, 2);
+  }
+
+  // Luminous cyan outer frame + precision corner L-brackets
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+  ctx.beginPath();
+  ctx.roundRect(20, 20, 984, 472, 26);
+  ctx.stroke();
+
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#bae6fd';
+  for (const [cx0, cy0, sx, sy] of [
+    [32, 32, 1, 1],
+    [992, 32, -1, 1],
+    [32, 480, 1, -1],
+    [992, 480, -1, -1],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(cx0, cy0 + sy * 42);
+    ctx.lineTo(cx0, cy0);
+    ctx.lineTo(cx0 + sx * 42, cy0);
     ctx.stroke();
   }
 
-  // Carved inner parchment panel
-  ctx.fillStyle = '#fff8e7';
+  // Glowing holographic top header bar
+  ctx.fillStyle = 'rgba(14, 165, 233, 0.24)';
   ctx.beginPath();
-  ctx.roundRect(42, 42, 940, 428, 36);
+  ctx.roundRect(56, 44, 912, 68, 14);
   ctx.fill();
-  ctx.lineWidth = 10;
-  ctx.strokeStyle = '#92400e';
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.65)';
+  ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Subtle parchment grain speckles & 4 brass corner rivets
-  ctx.fillStyle = 'rgba(120, 74, 28, 0.06)';
-  for (let i = 0; i < 160; i++) {
-    const gx = 56 + ((i * 197) % 912);
-    const gy = 56 + ((i * 131) % 400);
-    ctx.fillRect(gx, gy, 6, 3);
-  }
-  [
-    [76, 76],
-    [948, 76],
-    [76, 436],
-    [948, 436],
-  ].forEach(([rx, ry]) => {
-    ctx.fillStyle = '#b45309';
-    ctx.beginPath();
-    ctx.arc(rx, ry, 11, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fde68a';
-    ctx.beginPath();
-    ctx.arc(rx - 3, ry - 3, 4, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  // Header badge
-  ctx.fillStyle = '#9a3412';
-  ctx.font = '700 38px "Cubic11", "Fredoka", sans-serif';
+  ctx.save();
+  ctx.shadowColor = '#38bdf8';
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = '#bae6fd';
+  ctx.font = '800 34px "Orbitron", "Noto Sans TC", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`第 ${level.id} 關 · 展示台靈感牌`, 512, 104);
+  ctx.fillText(`HOLO-GUIDE  ·  第 ${level.id} 關 全息任務指引`, 512, 79);
+  ctx.restore();
 
-  // Pedestal example line
+  // Glowing holographic specimen clue title
   const signExample = level.signExample || level.clueTitle || '';
   if (signExample) {
-    ctx.fillStyle = '#7c2d12';
-    ctx.font = '700 44px "Cubic11", "Fredoka", sans-serif';
-    ctx.fillText(signExample, 512, 174);
+    ctx.save();
+    ctx.shadowColor = '#34f5c5';
+    ctx.shadowBlur = 20;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 50px "Noto Sans TC", "Space Grotesk", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(signExample, 512, 178);
+    ctx.restore();
   }
 
-  // Free-spelling body text wrapped cleanly within 820px maxWidth
-  const bodyText = '除了牌子提示，場上其他元素也能自由組成英文單字喔！';
-  ctx.fillStyle = '#291c0e';
-  ctx.font = '700 38px "Cubic11", "Fredoka", sans-serif';
-  const maxWidth = 820;
+  // Crisp luminous instruction lines
+  const bodyText = '收集懸浮元素卡拼出英文單字，即可啟動前方太空傳送門！';
+  ctx.save();
+  ctx.shadowColor = 'rgba(56, 189, 248, 0.85)';
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = '#e0f2fe';
+  ctx.font = '700 35px "Noto Sans TC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const maxWidth = 860;
   const lines = [];
   let currentLine = '';
   for (const ch of bodyText) {
@@ -559,24 +780,29 @@ export function createRiddleSignTexture(level) {
   }
   if (currentLine) lines.push(currentLine);
 
-  const lineHeight = 52;
-  const startY = 266 - ((Math.min(lines.length, 2) - 1) * lineHeight) / 2;
+  const lineHeight = 50;
+  const startY = 276 - ((Math.min(lines.length, 2) - 1) * lineHeight) / 2;
   lines.slice(0, 2).forEach((line, idx) => {
     ctx.fillText(line, 512, startY + idx * lineHeight);
   });
+  ctx.restore();
 
-  // Free-spelling mystery pill
-  ctx.fillStyle = '#fef3c7';
+  // Bottom glowing energy pill
+  ctx.fillStyle = 'rgba(52, 245, 197, 0.16)';
   ctx.beginPath();
-  ctx.roundRect(132, 366, 760, 68, 16);
+  ctx.roundRect(126, 376, 772, 74, 18);
   ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = '#b45309';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#34f5c5';
   ctx.stroke();
 
-  ctx.fillStyle = '#78350f';
-  ctx.font = '700 31px "Cubic11", "Fredoka", sans-serif';
-  ctx.fillText('至少 2 張元素卡 · 拼出任何單字都能開門！', 512, 401);
+  ctx.save();
+  ctx.shadowColor = '#34f5c5';
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = '#a7f3d0';
+  ctx.font = '800 32px "Noto Sans TC", "Space Grotesk", sans-serif';
+  ctx.fillText('✦ 至少 2 張元素卡 · 自由拼出任何英文單字均可解鎖 ✦', 512, 414);
+  ctx.restore();
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

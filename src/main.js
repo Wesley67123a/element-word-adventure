@@ -5,7 +5,7 @@ import { GameState } from './game/gameState.js';
 import { LEVELS } from './game/levels.js';
 import { ELEMENTS, getElementInfo } from './game/elements.js';
 import { loadPbrTextures } from './three/textures.js';
-import { createTwilightDuskSkyDome, createTwilightDuskEnvMap } from './three/ancientPbrTextures.js';
+import { createLabEnvMap } from './three/ancientPbrTextures.js';
 import { buildFairytaleWorld, GATE_POS, PLAYER_SPAWN_Z, resolveWorldCollision } from './three/worldBuilder.js';
 import { buildGateAndClueArea } from './three/gateAndClues.js';
 import { ElementCardManager } from './three/elementCards.js';
@@ -87,8 +87,8 @@ let ultraQuality = !isMobileDevice;
 
 const getTargetDPR = () => {
   const nativeDPR = window.devicePixelRatio || 1;
-  if (ultraQuality) return Math.min(nativeDPR, 1.5);
-  return Math.min(nativeDPR, 1.15);
+  if (ultraQuality) return Math.min(nativeDPR, 2.0);
+  return Math.min(nativeDPR, 1.75);
 };
 
 const renderer = new THREE.WebGLRenderer({
@@ -100,48 +100,48 @@ renderer.setPixelRatio(getTargetDPR());
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = 0.96;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2('#24222c', 0.0065);
+scene.background = new THREE.Color('#c2d3e8');
+scene.fog = new THREE.FogExp2('#c6d6ea', 0.0014);
 
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.2, 450);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.2, 480);
 
-const hemiLight = new THREE.HemisphereLight('#6e80a8', '#221e1c', 0.56);
+// Clean, strong futuristic space-station lab lighting: cool-white key + electric-blue energy fill
+const hemiLight = new THREE.HemisphereLight('#e4f2ff', '#4b6280', 0.48);
 scene.add(hemiLight);
 
-// Dramatic low-angle raking twilight side light carving stone & timber normal relief
-const sunDir = new THREE.Vector3(-56, 15.5, -26);
-const sunLight = new THREE.DirectionalLight('#ffa458', 3.15);
+const sunDir = new THREE.Vector3(-26, 44, 18);
+const sunLight = new THREE.DirectionalLight('#f4faff', 2.25);
 sunLight.position.copy(sunDir);
 sunLight.castShadow = true;
 const initialShadowRes = ultraQuality ? 2048 : 1024;
 sunLight.shadow.mapSize.set(initialShadowRes, initialShadowRes);
-sunLight.shadow.camera.near = 6;
-sunLight.shadow.camera.far = 165;
-const shadowBound = 56;
+sunLight.shadow.camera.near = 4;
+sunLight.shadow.camera.far = 200;
+const shadowBound = 76;
 sunLight.shadow.camera.left = -shadowBound;
 sunLight.shadow.camera.right = shadowBound;
 sunLight.shadow.camera.top = shadowBound;
 sunLight.shadow.camera.bottom = -shadowBound;
-sunLight.shadow.bias = -0.0006;
-sunLight.shadow.normalBias = 0.032;
+sunLight.shadow.bias = -0.0005;
+sunLight.shadow.normalBias = 0.03;
 scene.add(sunLight);
 scene.add(sunLight.target);
 
-const fillLight = new THREE.DirectionalLight('#d48554', 0.42);
-fillLight.position.set(16, 10, -95);
+const fillLight = new THREE.DirectionalLight('#60b8ff', 0.62);
+fillLight.position.set(28, 26, -58);
 scene.add(fillLight);
 
-scene.environment = createTwilightDuskEnvMap(renderer, sunDir);
-scene.environmentIntensity = 0.78;
+scene.environment = createLabEnvMap(renderer);
+scene.environmentIntensity = 0.85;
 
 const textures = loadPbrTextures(renderer);
-
-const skyDome = createTwilightDuskSkyDome(sunDir);
-scene.add(skyDome.mesh);
 
 const world = buildFairytaleWorld(scene, textures);
 const gateArea = buildGateAndClueArea(scene, textures);
@@ -243,10 +243,9 @@ function updatePasswordHud() {
     collectedStripEl.innerHTML = '<span class="collected-pill">請收集至少 2 張元素卡拼單字</span>';
   } else {
     collectedStripEl.innerHTML = gameState.collected
-      .map((item, idx) => {
+      .map((item) => {
         const info = getElementInfo(item.symbol);
-        const isLast = idx === gameState.collected.length - 1;
-        return `<span class="collected-pill ${isLast ? 'is-last-pill' : ''}" ${isLast ? 'data-undo-last="1" title="點擊退回"' : ''} style="border-color:${info?.accent || '#fff'}">${item.symbol} ${info?.zhName || ''}${isLast ? ' ✕' : ''}</span>`;
+        return `<button type="button" class="collected-pill removable" data-remove-uid="${item.uid}" title="點擊退回 ${item.symbol}" style="border-color:${info?.accent || '#fff'}">${item.symbol} ${info?.zhName || ''}<span class="pill-x">✕</span></button>`;
       })
       .join('');
   }
@@ -480,7 +479,13 @@ btnHint.addEventListener('click', () => {
 });
 
 btnUndo.addEventListener('click', () => {
-  if (!gameStarted || gameState.levelCleared) return;
+  if (!gameStarted || gameState.levelCleared || gameState.gateUnlocked || gameState.levelFailed) return;
+  const cancelledUid = cardManager.cancelLastFlying();
+  if (cancelledUid) {
+    sound.playUndo();
+    updatePasswordHud();
+    return;
+  }
   const res = gameState.undoLast();
   if (res.ok) {
     sound.playUndo();
@@ -615,12 +620,45 @@ scienceToastEl.addEventListener('click', () => {
   scienceToastEl.classList.add('hidden');
 });
 
-// Click last collected pill to undo
-collectedStripEl.addEventListener('click', (e) => {
-  if (e.target.closest('[data-undo-last="1"]')) {
-    btnUndo.click();
+// Click ANY collected pill to immediately undo/remove that specific card (supports iPad touch + desktop)
+collectedStripEl.addEventListener('pointerdown', (e) => {
+  if (e.target.closest('[data-remove-uid]')) {
+    e.stopPropagation();
   }
 });
+
+collectedStripEl.addEventListener('click', (e) => {
+  const pill = e.target.closest('[data-remove-uid]');
+  if (!pill || !gameStarted || gameState.levelCleared || gameState.gateUnlocked || gameState.levelFailed) {
+    return;
+  }
+  e.stopPropagation();
+  const uid = pill.getAttribute('data-remove-uid');
+  const res = gameState.removeCollected(uid);
+  if (res.ok) {
+    sound.playUndo();
+    cardManager.restoreCard(res.restored.uid);
+    updatePasswordHud();
+  }
+});
+
+// Tap the riddle card to randomize/switch the 3D pedestal hint model on the spot
+const riddleCardEl = riddleTextEl.parentElement;
+if (riddleCardEl) {
+  riddleCardEl.style.pointerEvents = 'auto';
+  riddleCardEl.style.cursor = 'pointer';
+  riddleCardEl.title = '點擊隨機切換展示台 3D 標本模型';
+  riddleCardEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+  riddleCardEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!gameStarted || gameState.levelCleared) return;
+    sound.playClick();
+    const updatedLevel = gameState.randomizeHintProp();
+    gateArea.setLevelClue(updatedLevel);
+    hideHintMessage();
+    updatePasswordHud();
+  });
+}
 
 // Left-Half Hidden Floating Drag Guide (Touch + Mouse) & Strict Reticle-Aimed Right-Half Pull
 const JOY_MAX_RADIUS = 42;
@@ -874,7 +912,6 @@ function animate() {
   const elapsed = clock.elapsedTime;
   frameCounter++;
 
-  skyDome.uniforms.uTime.value = elapsed;
   world.update(elapsed, dt);
   gateArea.update(elapsed, dt);
   cardManager.update(elapsed, dt, camera.position);
@@ -936,6 +973,9 @@ function animate() {
     lastShadowSnapZ = snapZ;
     sunLight.target.position.set(snapX, 0, snapZ);
     sunLight.position.set(snapX + sunDir.x, sunDir.y, snapZ + sunDir.z);
+    renderer.shadowMap.needsUpdate = true;
+  } else if (frameCounter % 4 === 0) {
+    renderer.shadowMap.needsUpdate = true;
   }
 
   postFX.render(ultraQuality, dt, elapsed);

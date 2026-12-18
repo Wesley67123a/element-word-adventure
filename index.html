@@ -19,19 +19,26 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Bungee&family=Fredoka:wght@600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Orbitron:wght@600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
+    <link rel="stylesheet" href="/src/styles/main.css" />
     <style>
-      @font-face {
-        font-family: 'Cubic11';
-        src: url('./fonts/Cubic11.woff2') format('woff2');
-        font-display: swap;
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: #080c14;
+        color: #f4f7fc;
+        overflow: hidden;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
       }
-      :root {
-        --tex-parchment: url('./textures/limestone_albedo.jpg');
-        --tex-wood: url('./textures/wood_sign_albedo.jpg');
-        --tex-brass: url('./textures/brass_albedo.jpg');
+      .hidden {
+        display: none !important;
+      }
+      svg.ui-icon {
+        width: 18px;
+        height: 18px;
       }
     </style>
   </head>
@@ -182,7 +189,7 @@
         <div class="modal-card start-card">
           <h1>元素密碼門大冒險</h1>
           <p class="modal-lead">
-            在太空星穹下的星際化學莊園與觀測聖殿裡，隔空吸取至少 2 張元素卡！除了大門旁牌子的靈感提示，場上其他元素也能自由拼出任何英文單字並提交拿鑰匙！
+            在國家級未來光電與化學潔淨室中，隔空吸取至少 2 張懸浮元素卡！除了實驗展示台的靈感提示，場上其他元素也能自由拼出任何英文單字並提交解鎖氣密門！
           </p>
           <div class="howto-grid">
             <div class="howto-item">
