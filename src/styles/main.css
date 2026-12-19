@@ -1584,6 +1584,248 @@ body,
   }
 }
 
+/* Medium tablet/laptop screens: keep center password panel clear of left hint stack */
+@media (min-width: 901px) and (max-width: 1240px) {
+  .hud-top-left {
+    max-width: 248px;
+  }
+
+  .hud-top-center {
+    max-width: min(440px, calc(100vw - 560px));
+  }
+
+  .slot-tile {
+    width: 36px;
+    height: 40px;
+    font-size: 1.2rem;
+  }
+}
+
+/* Mobile landscape (short viewport height): single clean top bar + compact bottom toast so nothing blocks UI or reticle */
+@media (max-height: 520px) and (orientation: landscape) {
+  .controls-legend {
+    display: none;
+  }
+
+  .hud-top-left {
+    top: max(8px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    gap: 5px;
+    max-width: 196px;
+  }
+
+  .level-badge {
+    padding: 4px 10px;
+    font-size: 0.72rem;
+    border-radius: 9px;
+  }
+
+  .catalyst-badge {
+    padding: 3px 9px;
+    font-size: 0.68rem;
+    gap: 5px;
+    border-radius: 8px;
+  }
+
+  .catalyst-badge strong {
+    font-size: 0.7rem;
+  }
+
+  .riddle-card {
+    padding: 5px 8px 5px 9px;
+    gap: 6px;
+    border-radius: 9px;
+    font-size: 0.68rem;
+    line-height: 1.3;
+    border-left-width: 2.5px;
+  }
+
+  .riddle-card .riddle-icon {
+    width: 13px;
+    height: 13px;
+  }
+
+  .hud-top-center {
+    top: max(8px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    width: auto;
+    max-width: min(400px, calc(100vw - 418px));
+    gap: 5px;
+  }
+
+  .password-panel {
+    padding: 6px 10px;
+    gap: 4px;
+    border-radius: 12px;
+  }
+
+  .password-slots {
+    gap: 4px;
+  }
+
+  .slot-tile {
+    width: 28px;
+    height: 30px;
+    font-size: 0.94rem;
+    border-radius: 7px;
+  }
+
+  .collected-strip {
+    gap: 4px;
+    min-height: 18px;
+  }
+
+  .collected-pill {
+    padding: 2px 7px;
+    font-size: 0.66rem;
+  }
+
+  .collected-pill.removable {
+    gap: 4px;
+  }
+
+  .collected-pill .pill-x {
+    width: 13px;
+    height: 13px;
+    font-size: 0.56rem;
+  }
+
+  .submit-btn {
+    margin-top: 1px;
+    padding: 4px 12px;
+    font-size: 0.74rem;
+    border-radius: 8px;
+  }
+
+  .hint-banner {
+    padding: 4px 10px;
+    font-size: 0.7rem;
+    border-radius: 8px;
+    max-width: min(360px, calc(100vw - 420px));
+  }
+
+  .hud-top-right {
+    top: max(8px, env(safe-area-inset-top));
+    right: max(10px, env(safe-area-inset-right));
+    gap: 6px;
+  }
+
+  .action-dock {
+    gap: 4px;
+  }
+
+  .hud-btn {
+    padding: 6px 8px;
+    border-radius: 9px;
+  }
+
+  .hud-btn span:not([aria-hidden='true']) {
+    display: none;
+  }
+
+  .hud-btn .ui-icon {
+    width: 15px;
+    height: 15px;
+  }
+
+  .radar-wrap {
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: 82px;
+    height: 82px;
+  }
+
+  .radar-wrap canvas {
+    width: 74px;
+    height: 74px;
+  }
+
+  .radar-caption {
+    bottom: -8px;
+    padding: 1px 7px;
+    font-size: 0.6rem;
+  }
+
+  .pull-shortcut-pill {
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(106px, calc(env(safe-area-inset-bottom) + 100px));
+    padding: 6px 10px;
+    gap: 6px;
+    border-radius: 10px;
+  }
+
+  .pull-shortcut-icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  .pull-shortcut-text strong {
+    font-size: 0.76rem;
+  }
+
+  .pull-shortcut-text span {
+    font-size: 0.62rem;
+  }
+
+  .bottom-dock {
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: min(440px, calc(100vw - 240px));
+    gap: 6px;
+  }
+
+  .portal-shortcut {
+    padding: 8px 16px;
+    font-size: 0.8rem;
+    border-radius: 10px;
+  }
+
+  .science-toast {
+    padding: 7px 12px;
+    gap: 10px;
+    border-radius: 12px;
+  }
+
+  .science-badge {
+    width: 44px;
+    height: 48px;
+    border-radius: 9px;
+  }
+
+  .science-num {
+    font-size: 0.6rem;
+  }
+
+  .science-sym {
+    font-size: 1.2rem;
+  }
+
+  .science-head {
+    margin-bottom: 2px;
+    gap: 6px;
+  }
+
+  .science-head strong {
+    font-size: 0.82rem;
+  }
+
+  .science-status {
+    padding: 1px 6px;
+    font-size: 0.62rem;
+  }
+
+  .science-fact {
+    font-size: 0.68rem;
+    line-height: 1.28;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

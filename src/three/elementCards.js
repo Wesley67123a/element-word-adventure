@@ -12,6 +12,8 @@ const _camUp = new THREE.Vector3(0, 1, 0);
 const _dest = new THREE.Vector3();
 const _ctrl = new THREE.Vector3();
 const _pos = new THREE.Vector3();
+const _raycaster = new THREE.Raycaster();
+const _centerNdc = new THREE.Vector2(0, 0);
 
 /**
  * 管理場景中所有懸浮「厚實金屬邊框＋鋼化玻璃質感」大型元素展示牌、真實投射陰影、柔光環粒子、隔空吸取與通關彩紙
@@ -48,6 +50,10 @@ export class ElementCardManager {
     this.cornerCapGeo = new THREE.BoxGeometry(0.3, 0.3, this.cardD + 0.05);
     this.boltGeo = new THREE.CylinderGeometry(0.045, 0.045, this.cardD + 0.08, 6);
     this.boltGeo.rotateX(Math.PI / 2);
+
+    // Full-slab invisible raycast hitbox matching the outer bezel so front cards always block rear cards
+    this.hitboxGeo = new THREE.BoxGeometry(this.cardW + 0.12, this.cardH + 0.12, this.cardD + 0.16);
+    this.hitboxMat = new THREE.MeshBasicMaterial({ visible: false });
 
     this.metalFrameMat = new THREE.MeshPhysicalMaterial({
       map: labPbr.brushedSteel.map,
@@ -168,12 +174,17 @@ export class ElementCardManager {
       cardHolder.position.y = 2.98;
       root.add(cardHolder);
 
-      // Main raycastable glass display core
+      // Main glass display core
       const cardMesh = new THREE.Mesh(this.glassCoreGeo, coreMaterials);
       cardMesh.userData.cardUid = cardData.uid;
       cardMesh.castShadow = true;
       cardMesh.receiveShadow = true;
       cardHolder.add(cardMesh);
+
+      // Full-slab collision/raycast volume matching outer frame
+      const hitboxMesh = new THREE.Mesh(this.hitboxGeo, this.hitboxMat);
+      hitboxMesh.userData.cardUid = cardData.uid;
+      cardHolder.add(hitboxMesh);
 
       // Subtle outer tempered glass reflection layer for realistic depth & specular sheen
       const glassShell = new THREE.Mesh(this.glassShellGeo, this.glassEdgeMat);
@@ -297,6 +308,7 @@ export class ElementCardManager {
         root,
         cardHolder,
         cardMesh,
+        hitboxMesh,
         faceMat,
         edgeGlowMat,
         halo,
@@ -318,19 +330,48 @@ export class ElementCardManager {
     const meshes = [];
     for (const entry of this.items.values()) {
       if (!entry.collected && !entry.flying) {
-        meshes.push(entry.cardMesh);
+        meshes.push(entry.hitboxMesh || entry.cardMesh);
       }
     }
     return meshes;
   }
 
   /**
-   * 計算畫面中央準心自動鎖定目標（零記憶體配置）
+   * 優先使用真實 3D 射線碰撞檢測（Raycaster），確保準心指住前方卡片時絕不會誤吸後方卡片；
+   * 射線未直接擊中時才退回極窄錐角微輔助鎖定。
    */
   findAimedCard(camera) {
+    camera.updateMatrixWorld();
     camera.getWorldPosition(_camPos);
     camera.getWorldDirection(_camDir);
 
+    const activeHitboxes = [];
+    for (const entry of this.items.values()) {
+      if (entry.collected || entry.flying) continue;
+      entry.cardHolder.updateMatrixWorld(true);
+      activeHitboxes.push(entry.hitboxMesh || entry.cardMesh);
+    }
+
+    if (activeHitboxes.length === 0) {
+      this.lockedUid = null;
+      return null;
+    }
+
+    // 1. Exact center-reticle raycast against full-slab card hitboxes (always returns closest card first)
+    _raycaster.setFromCamera(_centerNdc, camera);
+    _raycaster.near = 0.2;
+    _raycaster.far = 82;
+    const hits = _raycaster.intersectObjects(activeHitboxes, false);
+    if (hits.length > 0) {
+      const hitUid = hits[0].object.userData.cardUid;
+      const hitEntry = this.items.get(hitUid) || null;
+      if (hitEntry && !hitEntry.collected && !hitEntry.flying) {
+        this.lockedUid = hitEntry.uid;
+        return hitEntry;
+      }
+    }
+
+    // 2. Narrow angular aim-assist fallback only when reticle isn't directly on any card face
     let bestEntry = null;
     let bestScore = Infinity;
 
@@ -343,10 +384,10 @@ export class ElementCardManager {
 
       _dir.copy(_toCard).divideScalar(dist);
       const dot = _camDir.dot(_dir);
-      if (dot < 0.94) continue;
+      if (dot < 0.978) continue;
 
-      const anglePenalty = (1 - dot) * 140;
-      const score = anglePenalty + dist * 0.032;
+      const anglePenalty = (1 - dot) * 90;
+      const score = anglePenalty + dist * 0.14;
       if (score < bestScore) {
         bestScore = score;
         bestEntry = entry;
